@@ -116,17 +116,17 @@ def find_clones(contents: Mapping[Path, bytes], *, min_tokens: int, min_lines: i
     """
     binary = find_binary()
     check_version(binary)
-    with tempfile.TemporaryDirectory(prefix="house-lint-jscpd-") as workdir:
+    with tempfile.TemporaryDirectory(prefix="house-lint-jscpd-") as temporary:
         # Resolved, because jscpd's report names each file by its absolute path.
-        output = Path(workdir).resolve()
-        sources = output / "sources"
+        workdir = Path(temporary).resolve()
+        sources = workdir / "sources"
         sources.mkdir()
         given: dict[str, Path] = {}
         for index, (path, content) in enumerate(contents.items()):
             copy = sources / f"{index:06}.py"
             copy.write_bytes(content)
             given[str(copy)] = path
-        config_path = output / "jscpd.json"
+        config_path = workdir / "jscpd.json"
         config_path.write_text(
             json.dumps(
                 {
@@ -142,7 +142,7 @@ def find_clones(contents: Mapping[Path, bytes], *, min_tokens: int, min_lines: i
                     "minTokens": min_tokens,
                     "minLines": min_lines,
                     "reporters": ["json"],
-                    "output": str(output),
+                    "output": str(workdir),
                 }
             ),
             encoding="utf-8",
@@ -150,7 +150,7 @@ def find_clones(contents: Mapping[Path, bytes], *, min_tokens: int, min_lines: i
         # `-c` replaces any `.jscpd.json` in the project, and the temporary working directory keeps
         # jscpd from finding one there either.
         try:
-            run_jscpd([binary, "-c", str(config_path)], cwd=output, timeout=TIMEOUT_SECONDS)
+            run_jscpd([binary, "-c", str(config_path)], cwd=workdir, timeout=TIMEOUT_SECONDS)
         except JscpdTimeout as exc:
             raise ProjectRuleFailure(
                 f"{exc} on {len(given)} files; the limit is fixed, so exclude generated or "
@@ -159,7 +159,7 @@ def find_clones(contents: Mapping[Path, bytes], *, min_tokens: int, min_lines: i
         except JscpdRunError as exc:
             # The version check passed, so the install is sound: no install hint here.
             raise ProjectRuleFailure(str(exc)) from exc
-        report = output / REPORT_NAME
+        report = workdir / REPORT_NAME
         if not report.is_file():
             raise install_failure(f"jscpd wrote no {REPORT_NAME}")
         raw = report.read_bytes()

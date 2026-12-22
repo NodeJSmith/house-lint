@@ -29,7 +29,7 @@ KeyFunction: TypeAlias = Callable[[Finding, SpanText], Hashable]
 
 
 class BaseMatcher(Protocol):
-    """Return the head findings of one rule that pair with none of its base findings."""
+    """Return the head findings of one rule that the head commit introduced."""
 
     def __call__(
         self,

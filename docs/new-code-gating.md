@@ -14,7 +14,7 @@ Both scans use the config committed at `HEAD`. A PR that turns on a rule is judg
 
 ## What counts as new
 
-A finding at `HEAD` counts as old when it pairs with a finding at the merge-base: the same rule, message, and code, ignoring whitespace.
+A finding at `HEAD` counts as old when it pairs with a finding at the merge-base: the same rule, message, and code, ignoring whitespace. `HSL102` and `HSL104` differ, as below.
 
 - Moving code to another file or reformatting it keeps a finding old. Editing inside a flagged statement reports it again.
 - Matching counts copies, so a second identical finding beside an old one is new. Among identical findings in one file the count is exact, but the one reported may be an older copy rather than the line the branch added.

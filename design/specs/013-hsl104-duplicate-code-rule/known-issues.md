@@ -25,7 +25,7 @@ Acceptance criteria:
 - A copy reached through a `.py` symlink to a non-`.py` target either counts toward its cluster or produces a visible error.
 
 Resolution:
-`jscpd.find_clones` now fails before running jscpd when any given (resolved) path lacks a `.py` suffix, naming the file (ship-time challenge, Finding 5, and the pre-commit review of its fix). This covers every target suffix, including unknown and missing ones, which jscpd drops without counting under any format.
+`jscpd.find_clones` now fails before running jscpd when any given (resolved) path lacks a `.py` suffix, naming the file (ship-time challenge, Finding 5, and the pre-commit review of its fix). This covers every target suffix, including unknown and missing ones, which jscpd drops without counting under any format. Superseded by #96: jscpd now reads temporary copies named `.py`, so the check is gone and such a symlink is compared.
 
 ## KI-002: The jscpd analysis timeout is a fixed 120 seconds
 

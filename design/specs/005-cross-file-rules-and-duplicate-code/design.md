@@ -477,3 +477,9 @@ Today "applies" means one thing: the per-file enabled rules after per-file-ignor
 6. **TypeScript analysis and pragmas**: add tree-sitter and a maintained TypeScript grammar package as core dependencies (choosing the package per D15 after checking install size), plus a TypeScript analysis layer (comments, owner node kinds per grammar) over the language-neutral loaded file; the suppression engine reads TypeScript pragmas with statement ownership and full HSL900 validation, and disables pragmas in files with `ERROR` nodes, with one HSL900 diagnostic only when such a file contains a pragma. Implements: D15, D20. After: 2, 5. Issue: #61
 7. **External tool runner and `HSL104` duplicate-code rule**: provisioning via the optional extra and version check; running the tool on the real files with a timeout; explicit-path and hook behaviour; pair-to-cluster grouping; tuning pass for defaults; docs (rules, configuration, pre-commit guidance). Implements: D7, D8, D9, D10, D17, D18, D19. After: 5, 6. Issue: #39
 8. **`--base` new-code gating (#52)**: sketch on its own issue, using this ledger as prior work. It designs the finding identity field and every rule's key to D16's requirements, builds on the pipeline (D2), and runs the pipeline on a temp extraction of the base tree (D9's rationale). Implements: D1, D16. After: 7. Issue: #52
+
+## Addendum
+
+### 2026-12-22: jscpd reads temporary copies (#96)
+
+D9's running jscpd on the real files is superseded. HSL104 blanks imports first, so jscpd reads temporary copies written from the loaded bytes. See the addendum to `013-hsl104-duplicate-code-rule/design.md`.

@@ -2,7 +2,8 @@
 
 Both commits are extracted from git objects into their own temporary directories, so the working
 tree is never read. Each is scanned by the normal pipeline under the head commit's config, and a
-head finding is new when it pairs with no base finding (see `matching`). The base commit is the
+head finding is new when its rule's matcher pairs it with no base finding (see `matching`).
+HSL104's also needs an added line inside it. The base commit is the
 merge-base of `<ref>` and `HEAD`, so only the head's own commits can introduce a finding.
 """
 
@@ -27,7 +28,7 @@ from house_lint.matching import AddedInside, RenameMap, SpanText, strip_whitespa
 from house_lint.pipeline import CacheLocation, run_scan
 from house_lint.python_source import decode_python
 from house_lint.results import BaseComparison, Finding, LintError, ScanResult, error
-from house_lint.rule_catalog import base_matcher
+from house_lint.rule_catalog import base_matcher, rule_metadata
 from house_lint.source import LoadFailure, load_file
 
 GIT_HINT = "--base needs a git repository holding both commits; in CI, fetch full history"
@@ -132,7 +133,7 @@ def run_gate(
                 head_text=span_texts(head_result.findings, head_tree.root),
                 base_text=span_texts(base_result.findings, base_tree.root),
                 renames=renames,
-                added_inside=added_lines_check(top, head_tree.root, base_tree.root, renames),
+                added_inside=added_lines_check(workspace, head_tree.root, base_tree.root, renames),
             )
             errors = (
                 *labelled(head_result.errors, "head", head_tree, top),
@@ -360,35 +361,41 @@ def new_findings(
 
 
 def added_lines_check(
-    top: Path, head_root: Path, base_root: Path, renames: RenameMap
+    workspace: Path, head_root: Path, base_root: Path, renames: RenameMap
 ) -> AddedInside:
     """Build the check for added lines inside a finding, diffing each file only when first asked."""
 
     @cache
-    def added_in(path: str) -> frozenset[int] | None:
-        return added_lines(top, head_root / path, base_root / renames.get(path, path))
+    def added_in(path: str, rule_id: str) -> frozenset[int] | None:
+        base_path = renames.get(path, path)
+        # The scan skips a file symlink, so the base commit had no code there.
+        if (base_root / base_path).is_symlink():
+            return None
+        base = compared_text(base_root, base_path, rule_id)
+        head = compared_text(head_root, path, rule_id)
+        return None if base is None or head is None else added_lines(workspace, base, head)
 
     def added_inside(finding: Finding) -> bool:
         if finding.line is None or finding.end_line is None:
             return True
-        added = added_in(finding.path)
+        added = added_in(finding.path, finding.rule_id)
         return added is None or not added.isdisjoint(range(finding.line, finding.end_line + 1))
 
     return added_inside
 
 
-def added_lines(top: Path, head_file: Path, base_file: Path) -> frozenset[int] | None:
-    """The head file's lines that the base file lacks, or None when there is no base file.
+def added_lines(workspace: Path, base: str, head: str) -> frozenset[int]:
+    """The numbers of the lines in `head` that `base` lacks, by a git diff of the two texts.
 
-    A changed line counts as added, and one whose whitespace alone changed doesn't. A base symlink
-    is no base file: the scan skipped it, and it can lead out of the extraction. `--minimal` keeps
-    git from reporting a pure deletion as a change, and the other flags keep user config and
-    attributes out of the output.
+    A changed line counts as added; a blank line, or one whose whitespace alone changed, doesn't.
+    `--minimal` keeps git from reporting a pure deletion as a change, and the other flags keep user
+    config and attributes out of the output.
     """
-    if base_file.is_symlink() or not base_file.is_file():
-        return None
-    if head_file.read_bytes() == base_file.read_bytes():
+    if head == base:
         return frozenset()
+    base_file, head_file = workspace / "diff-base", workspace / "diff-head"
+    base_file.write_bytes(base.encode())
+    head_file.write_bytes(head.encode())
     args = (
         "diff",
         "--no-index",
@@ -396,6 +403,7 @@ def added_lines(top: Path, head_file: Path, base_file: Path) -> frozenset[int] |
         "--inter-hunk-context=0",
         "--minimal",
         "--ignore-all-space",
+        "--ignore-blank-lines",
         "--text",
         "--no-color",
         "--no-ext-diff",
@@ -405,7 +413,7 @@ def added_lines(top: Path, head_file: Path, base_file: Path) -> frozenset[int] |
         str(head_file),
     )
     # With `--no-index`, exit status 1 means the files differ.
-    output = run_git(top, args, accepted=(0, 1), hint=GIT_HINT).stdout
+    output = run_git(workspace, args, accepted=(0, 1), hint=GIT_HINT).stdout
     lines: set[int] = set()
     for start, count in HUNK_PATTERN.findall(output):
         first = int(start)
@@ -423,28 +431,32 @@ def by_rule(findings: Iterable[Finding]) -> Mapping[str, list[Finding]]:
 def span_texts(findings: Iterable[Finding], root: Path) -> dict[Finding, str]:
     """Each located finding's span text, whitespace removed, read back from its extraction.
 
-    Read through `load_file`, so containment and the size bound apply as in the scan, and decoded
-    as the file's language layer decodes it. A finding whose file fails either is left out, and so
-    pairs on its message alone. The extraction is private and nothing edits it, so this second
-    read sees the bytes that were scanned.
+    A finding whose file can't be read back is left out, and so pairs on its message alone.
     """
-    located: dict[str, list[Finding]] = defaultdict(list)
+    located: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for finding in findings:
         # A location is all four coordinates or none (`results.validate_location`).
         if finding.line is not None:
-            located[finding.path].append(finding)
+            located[(finding.path, finding.rule_id)].append(finding)
     texts: dict[Finding, str] = {}
-    for relative, file_findings in located.items():
-        lines = file_lines(root, relative)
-        if lines is None:
+    for (relative, rule_id), file_findings in located.items():
+        text = compared_text(root, relative, rule_id)
+        if text is None:
             continue
+        # Split on `\n` alone, as the tokenizer counts lines (`PythonSource.lines`).
+        lines = text.split("\n")
         for finding in file_findings:
             texts[finding] = strip_whitespace(span_of(lines, finding))
     return texts
 
 
-def file_lines(root: Path, relative: str) -> list[str] | None:
-    """A file's decoded lines, split on `\\n` as the tokenizer counts them (`PythonSource.lines`)."""
+def compared_text(root: Path, relative: str, rule_id: str) -> str | None:
+    """A file's text as `rule_id` compares it across the scans, or None if it can't be read back.
+
+    Read through `load_file`, so containment and the size bound apply as in the scan, and decoded
+    as the file's language layer decodes it. The extraction is private and nothing edits it, so
+    this second read sees the bytes that were scanned.
+    """
     path = root / relative
     loaded = load_file(path, root, resolved_path=path.resolve())
     if isinstance(loaded, LoadFailure):
@@ -456,7 +468,7 @@ def file_lines(root: Path, relative: str) -> list[str] | None:
             text = loaded.content.decode("utf-8")
     except (UnicodeDecodeError, LookupError, SyntaxError):
         return None
-    return text.split("\n")
+    return rule_metadata(rule_id).base_compared(text)
 
 
 def span_of(lines: list[str], finding: Finding) -> str:

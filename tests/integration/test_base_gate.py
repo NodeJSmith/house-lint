@@ -492,6 +492,62 @@ def test_a_second_copy_pasted_above_an_old_one_in_its_file_is_the_one_reported(
     assert [(finding["path"], finding["line"]) for finding in result["findings"]] == [("a.py", 1)]
 
 
+@pytest.mark.parametrize("old", ["abc", "ab"])
+@pytest.mark.parametrize("before", ["", "        from pkg.old import helper\n"])
+def test_editing_only_an_import_inside_an_old_copy_leaves_it_old(
+    repo: Path, capsys: pytest.CaptureFixture[str], old: str, before: str
+) -> None:
+    # HSL104 never matches on imports, so its copies aren't compared on them either.
+    files = {f"{name}.py": copy_of_block(name, extra=before) for name in old}
+    commit(repo, {"pyproject.toml": HSL104_CONFIG, **files})
+    branch(repo)
+    commit(
+        repo,
+        {
+            "a.py": copy_of_block("a", extra="        from pkg.new_home import helper\n"),
+            "d.py": copy_of_block("d", extra=before),
+        },
+    )
+
+    _, result = gate(capsys, repo)
+
+    assert reported(result) == [("HSL104", "d.py")]
+
+
+def test_autocrlf_does_not_fail_the_gate(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    commit(
+        repo,
+        {"pyproject.toml": HSL104_CONFIG, **{f"{n}.py": copy_of_block(n) for n in "ab"}},
+    )
+    branch(repo)
+    commit(repo, {"b.py": f"x = 1\n{copy_of_block('b')}", "c.py": copy_of_block("c")})
+    git(repo, "config", "core.autocrlf", "true")
+
+    code, result = gate(capsys, repo)
+
+    assert (code, reported(result)) == (1, [("HSL104", "c.py")])
+
+
+def test_a_copy_pasted_into_a_file_with_bare_carriage_returns_is_new(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(
+        repo,
+        {"pyproject.toml": HSL104_CONFIG, **{f"{n}.py": copy_of_block(n) for n in "ab"}},
+    )
+    (repo / "c.py").write_bytes(b"x = 1\ry = 2\r")
+    commit(repo, {})
+    branch(repo)
+    (repo / "c.py").write_bytes(
+        b"x = 1\ry = 2\r" + copy_of_block("c").encode().replace(b"\n", b"\r")
+    )
+    commit(repo, {})
+
+    _, result = gate(capsys, repo)
+
+    assert reported(result) == [("HSL104", "c.py")]
+
+
 def test_a_symlink_replaced_by_a_copy_of_its_target_is_new(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

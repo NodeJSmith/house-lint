@@ -60,7 +60,7 @@ def run(
     for file in files:
         by_path.setdefault(file.path.resolve(), file)
     report = find_clones(
-        {path: without_imports(file.content) for path, file in by_path.items()},
+        {path: compared_content(file) for path, file in by_path.items()},
         min_tokens=options.min_tokens,
         min_lines=options.min_lines,
     )
@@ -86,32 +86,44 @@ def run(
     return [build_candidate(cluster, by_path) for cluster in found]
 
 
-def without_imports(content: bytes) -> bytes:
-    """Python source as UTF-8 with its imports turned to spaces, every position unchanged.
+def compared_content(file: LoadedFile) -> bytes:
+    """What jscpd compares for `file`: its text without imports, or its own bytes if undecodable."""
+    try:
+        text = decode_python(file.content)
+    except (LookupError, SyntaxError, UnicodeDecodeError):
+        return file.content
+    return blank_imports(text).encode()
+
+
+def blank_imports(text: str) -> str:
+    """Python source with its imports turned to spaces, every line and byte column unchanged.
 
     No helper can remove a repeated import, so imports never count toward a copy. They go before
     jscpd runs, since a match trimmed afterwards would already have met `min_tokens` on the
-    imports' tokens. A `TYPE_CHECKING` guard holding only imports goes whole. A file that can't
-    be decoded or parsed is returned unchanged.
+    imports' tokens. A `TYPE_CHECKING` guard holding only imports goes whole. Text that doesn't
+    parse is returned unchanged.
     """
     try:
-        text = decode_python(content)
+        # Not `parse_python`, which also tokenizes: this runs on every file in scope.
         tree = ast.parse(text)
-    except (LookupError, RecursionError, SyntaxError, ValueError):
-        return content
+    except (RecursionError, SyntaxError, ValueError):
+        return text
     lines = [line.encode() for line in text.split("\n")]
-    for node in import_statements(tree):
+    for node in statements_to_blank(tree):
         assert node.end_lineno is not None and node.end_col_offset is not None
         for number in range(node.lineno, node.end_lineno + 1):
             line = lines[number - 1]
             start = node.col_offset if number == node.lineno else 0
             end = node.end_col_offset if number == node.end_lineno else len(line)
             lines[number - 1] = line[:start] + b" " * (end - start) + line[end:]
-    return b"\n".join(lines)
+    return b"\n".join(lines).decode()
 
 
-def import_statements(tree: ast.Module) -> list[ast.stmt]:
-    """Every import at any depth, and every `TYPE_CHECKING` guard whose branches hold only them."""
+def statements_to_blank(tree: ast.Module) -> list[ast.stmt]:
+    """Every import at any depth, and every `TYPE_CHECKING` guard whose branches hold only them.
+
+    An import inside such a guard is listed on its own too; blanking it twice changes nothing.
+    """
     flag_names, module_names = type_checking_names(tree)
     return [
         node
@@ -234,16 +246,17 @@ def match_new(
 ) -> tuple[Finding, ...]:
     """Report a head occurrence only when lines were added inside it and it pairs with no base one.
 
-    An occurrence with no added line is never new, even with no base occurrence to pair with: its
-    base group was under `min_occurrences`, or didn't exist until the head commit copied it
-    elsewhere or deleted the line that set it apart. Those take their own file's base occurrences
-    first, so a copy pasted beside an old one can't pair in its place.
+    An untouched occurrence, with no added line, is never reported, even with no base occurrence
+    to pair with: its base group was under `min_occurrences`, or the head commit formed the group
+    by copying it elsewhere or deleting the line that set it apart. It still claims a base
+    occurrence in its own file before the touched ones pair, so a copy pasted beside an old one
+    can't pair in its place.
 
-    The rest pair by text. An occurrence's span depends on the copies jscpd paired it with, so a
-    rename or an added copy can grow or shrink an old one. Equal text pairs first, the same file
-    before any file. Then an occurrence pairs with one whose text contains it or is contained in
-    it, the same file first, the closest length winning, then path and line. Exact pairs going
-    first keeps a short new copy from taking a long old one.
+    Touched occurrences pair by text. An occurrence's span depends on the copies jscpd paired it
+    with, so a rename or an added copy can grow or shrink an old one. Equal text pairs first, the
+    same file before any file. Then an occurrence pairs with one whose text contains it or is
+    contained in it, the same file first, the closest length winning, then path and line. Exact
+    pairs going first keeps a short new copy from taking a long old one.
 
     The exact key is the text, not the message, since the message counts places and so changes
     when a copy is added. Only an occurrence whose file couldn't be read back keys on its message,
@@ -255,7 +268,8 @@ def match_new(
         if added_inside(finding):
             touched.append(finding)
         else:
-            take_partner(finding, head_text, base_left, base_text, renames, same_file=True)
+            # Claims only: whether it found a partner doesn't matter, since it's old either way.
+            claim_partner(finding, head_text, base_left, base_text, renames, same_file=True)
     head_left, base_left = exact_passes(
         touched,
         base_left,
@@ -265,17 +279,17 @@ def match_new(
         renames=renames,
     )
     for same_file in (True, False):
-        head_left = [
-            finding
-            for finding in head_left
-            if not take_partner(
+        unpaired: list[Finding] = []
+        for finding in head_left:
+            if not claim_partner(
                 finding, head_text, base_left, base_text, renames, same_file=same_file
-            )
-        ]
+            ):
+                unpaired.append(finding)
+        head_left = unpaired
     return tuple(head_left)
 
 
-def take_partner(
+def claim_partner(
     finding: Finding,
     head_text: SpanText,
     base_left: list[Finding],
@@ -284,10 +298,10 @@ def take_partner(
     *,
     same_file: bool,
 ) -> bool:
-    """Remove `finding`'s containing partner from `base_left`, and return whether it had one."""
+    """Remove `finding`'s containment partner from `base_left`, and return whether it had one."""
     text = head_text.get(finding)
     path = renames.get(finding.path, finding.path) if same_file else None
-    partner = containing_partner(text, path, base_left, base_text) if text else None
+    partner = containment_partner(text, path, base_left, base_text) if text else None
     if partner is None:
         return False
     # Equal findings share one text, so removing any of them is the same pairing.
@@ -300,7 +314,7 @@ def text_or_message(finding: Finding, text: SpanText) -> Hashable:
     return ("message", finding.message) if span is None else ("text", span)
 
 
-def containing_partner(
+def containment_partner(
     text: str, path: str | None, candidates: list[Finding], candidate_text: SpanText
 ) -> Finding | None:
     """The candidate whose text contains `text` or is contained in it, closest length first.
@@ -322,4 +336,4 @@ def containing_partner(
     return best
 
 
-__all__ = ["HSL104Options", "clusters", "match_new", "run"]
+__all__ = ["HSL104Options", "blank_imports", "clusters", "match_new", "run"]
