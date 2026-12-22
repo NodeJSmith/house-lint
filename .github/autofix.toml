@@ -1,0 +1,36 @@
+# The autofix pipeline's recipe for this repo, read from the default branch at the start of each
+# run (Dotfiles packages/autofix/src/autofix/recipe.py). An edit takes effect once it merges, and
+# the review job parks any autofix PR that changes this file.
+#
+# fix works the size:small issues into PRs, and review takes those PRs through CI and any CodeRabbit
+# feedback to merge. There are no new-code gates here, and scan isn't on, so there is no [scan].
+schema_version = 2
+
+[review]
+# Workflow `name:` values whose failures get CI triage (rerun or park) instead of a review session.
+test_workflows = ["CI"]
+checks = """
+**Before committing.** Run `uv run pytest` (about a minute) and `prek run --all-files --stage pre-push` (Ruff, Pyright, house-lint on itself, typos).
+"""
+
+[fix]
+checks = """
+**Public surface.** The CLI flags, config schema, JSON output, exit codes and suppression syntax are what other repos pin. If the issue doesn't already say to break one, breaking it is a `NEEDS_HUMAN` bail. So is adding a rule or changing what an existing rule reports, unless the issue settles exactly what it should report: the bar for a rule is a person's call (CLAUDE.md, "What this project is").
+
+**Undecided issues.** An issue with a "Design decision needed" section and no answer in its comments is a `NEEDS_HUMAN` bail.
+
+**Tests, lint and types.** `uv run pytest` (about a minute), `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and `prek run --all-files --stage pre-push`, which also runs house-lint on itself. There are no new-code gates.
+
+**Docs.** A change to behavior or options updates `docs/` and `README.md` in the same PR (CLAUDE.md, "Adding a rule").
+
+**Release notes.** Don't edit `CHANGELOG.md` or the version: release-please writes them from the PR title. `.claude/rules/changelog-quality.md` says what a good title is.
+"""
+ship_checks = """
+**Why CI covers the rest.** `.github/workflows/ci.yml` runs the full suite on Python 3.11 through 3.14, so run only the test files that cover the change: `uv run pytest <files>`.
+
+**Lint and type checks.** `prek run --all-files --stage pre-push`.
+
+**Repairs the repair pass may make**, besides a formatter or a lint rule's `--fix`: none.
+
+**After opening the PR.** CodeRabbit doesn't review PRs here unless asked. If CLAUDE.md's "CodeRabbit reviews" section says this change is worth a review, comment `@coderabbitai review` on the PR (`gh pr comment <number> --body "@coderabbitai review"`). Otherwise leave it.
+"""
