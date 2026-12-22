@@ -93,6 +93,7 @@ def test_json_reporter_replaces_undecodable_path_bytes_everywhere(tmp_path: Path
     assert data["findings"][0]["related"][0]["path"] == replaced
     assert data["errors"][0]["path"] == replaced
     assert data["errors"][0]["message"] == f"cannot read {replaced}"
+    # Text output keeps the name as Python decoded it.
     assert f"{bad}:1:1: HSL104 copy" in render_text(result, zero_file_note=None)
 
 

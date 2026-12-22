@@ -40,8 +40,9 @@ def render_json(
 def replace_surrogates(value: Any) -> Any:
     """Return JSON-ready data with each surrogate in its string values replaced by U+FFFD.
 
-    Python decodes a file name's undecodable bytes to lone surrogates, which `json.dumps` escapes
-    as they are, and a path can appear in a message as well as in a path field.
+    Python decodes a file name's undecodable bytes to lone surrogates, and `json.dumps` writes each
+    as an escape that strict parsers reject. Every string is checked, not only path fields, because
+    a message can contain a path too.
     """
     if isinstance(value, str):
         return SURROGATE.sub("\ufffd", value)

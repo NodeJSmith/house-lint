@@ -176,7 +176,7 @@ A cache failure never fails a scan. house-lint prints one warning for the first 
 
 `--format json` prints one schema-versioned JSON object to stdout (`schema_version` 3) with the root, config, enabled rules, file counts, findings, errors, and summary. Match on rule IDs, locations, and error `code` values. Finding `message` text is for people and may change.
 
-The JSON is always valid Unicode: each byte of a file name that can't be decoded appears as U+FFFD (`�`), so such a `path` won't match the name on disk.
+The JSON is always valid Unicode. In `path` and the other path fields, each byte of a file name that can't be decoded appears as U+FFFD (`�`), so such a path won't match the name on disk.
 
 A `--base` run adds a `base` object with the `ref` as given, the `base_commit` (the merge-base) and `head_commit` it compared, and `preexisting_count`, the number of findings it left out as old. Text output prints the same as a `base:` line before the summary.
 
