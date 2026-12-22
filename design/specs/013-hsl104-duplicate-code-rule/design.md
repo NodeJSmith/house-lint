@@ -305,3 +305,11 @@ Facts about the code and the tool:
 - Known issue KI-001: a `.py` symlink to a non-`.py` target dropped out of jscpd's comparison silently, since D3 hands jscpd resolved paths. Resolved at ship time (next bullet).
 - Skipped-file detection (ship-time challenge, Finding 5, chosen by the user over a debug count alone or accepting): jscpd's report lists no analyzed file outside a clone, so the adapter fails before running jscpd when any resolved path lacks a `.py` suffix, since jscpd picks the language from the suffix and drops unknown ones without counting them. A check on the report's per-format counts was built first and replaced, because a probe showed it misses unknown and missing suffixes. Under `--debug`, the rule prints `jscpd analyzed N of M files` from the report's Python count; files under `min_tokens` tokens aren't counted, so a shortfall is a clue, not proof. Printing it needed `debug` on project rules: `ProjectRun` gains a required keyword-only `debug`, which the pipeline passes.
 - The version check has its own 10-second timeout, `VERSION_TIMEOUT_SECONDS` (ship-time challenge, Finding 7), so a hang there no longer waits out the analysis limit.
+
+## Addendum
+
+### 2026-12-22: imports never count toward a copy (#96)
+
+HSL104 turns imports, and `TYPE_CHECKING` guards holding only imports, into spaces before jscpd runs. Always on, with no option: pylint skips imports by default, and PMD always does for Java. On hassette this took HSL104 from 749 findings to 716. Trimming matches afterwards was not chosen, because a match would already have met `min_tokens` on the imports' tokens.
+
+jscpd now reads temporary copies written from the bytes house-lint loaded, not the project's files. That supersedes D3's handing it resolved paths, closes KI-003, and lets a `.py` symlink to a file without that suffix be compared rather than fail the rule (KI-001). Stub bodies still count, as docstrings do under parent D19.

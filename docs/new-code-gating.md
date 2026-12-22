@@ -19,7 +19,7 @@ A finding at `HEAD` counts as old when it pairs with a finding at the merge-base
 - Moving code to another file or reformatting it keeps a finding old. Editing inside a flagged statement reports it again.
 - Matching counts copies, so a second identical finding beside an old one is new. Among identical findings in one file the count is exact, but the one reported may be an older copy rather than the line the branch added.
 - `HSL102` reports a file only if it has more lines than it had at the merge-base, following renames.
-- `HSL104` reports only the copies a PR added.
+- `HSL104` reports only the copies a PR added. A copy with no added or changed lines is never new, even when the PR completes its group.
 
 See the [rule reference](rules.md) for both rules.
 

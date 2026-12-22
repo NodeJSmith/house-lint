@@ -50,8 +50,9 @@ CI has two workflows. `.github/workflows/ci.yml` runs the tests on Python 3.11 t
 - `discovery.py`: file discovery through `git ls-files` or a plain walk, and configured excludes
 - `language.py`: the `Language` enum and `language_for(path)`, the one place a file's language is decided
 - `source.py`: `load_file`, the one read path every language shares, giving a `LoadedFile` (path and bytes) or a `LoadFailure`
-- `jscpd.py`: finds, version-checks, and runs jscpd, the external tool behind `HSL104`, and parses its report into clone pairs
+- `jscpd.py`: finds, version-checks, and runs jscpd, the external tool behind `HSL104`, on temporary copies of the content it's given, and parses its report into clone pairs
 - `python_source.py`: `parse_python`, which decodes, tokenizes, and parses a `LoadedFile`, giving a `PythonSource` or a `ParseFailure`
+- `type_checking.py`: recognizes `if TYPE_CHECKING:` guards, for HSL003 and HSL104
 - `scanner.py`: the process boundaries around loading and parsing one file, running its detectors, and applying suppressions
 - `rule_catalog.py`: the table of rules: each rule's metadata, detector or project run, languages, and options type
 - `project_rule.py`: what a project rule returns (`ProjectCandidate`, `Location`) and how it reports failure (`ProjectRuleFailure`)

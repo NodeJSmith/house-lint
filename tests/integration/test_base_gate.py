@@ -22,6 +22,7 @@ BLOCK = """\
     items = [result, value, other, third]
     return sorted(items, key=lambda x: -x)
 """
+HSL104_CONFIG = '[tool.house-lint]\nselect = ["HSL104"]\n'
 
 
 def git(repo: Path, *args: str) -> str:
@@ -394,9 +395,8 @@ def test_both_scans_share_the_project_cache_and_leave_no_extraction_behind(
 def test_hsl104_reports_only_the_copy_the_branch_added(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = '[tool.house-lint]\nselect = ["HSL104"]\n'
     copies = {f"{name}.py": f"def handle_{name}(value, other, third):\n{BLOCK}" for name in "abc"}
-    commit(repo, {"pyproject.toml": config, **copies})
+    commit(repo, {"pyproject.toml": HSL104_CONFIG, **copies})
     branch(repo)
     commit(repo, {"d.py": f"def handle_d(value, other, third):\n{BLOCK}"})
 
@@ -407,12 +407,114 @@ def test_hsl104_reports_only_the_copy_the_branch_added(
     assert result["base"]["preexisting_count"] == 3
 
 
+def copy_of_block(name: str, *, extra: str = "") -> str:
+    """A file holding BLOCK, with `extra` in its middle, so neither half is long enough to match."""
+    first, rest = BLOCK.split("    else:", 1)
+    return f"def handle_{name}(value, other, third):\n{first}{extra}    else:{rest}"
+
+
+@pytest.mark.parametrize("old", ["ab", "a"])
+def test_copies_untouched_by_the_branch_stay_old_when_it_completes_a_group(
+    repo: Path, capsys: pytest.CaptureFixture[str], old: str
+) -> None:
+    # Below min_occurrences at the merge-base, so the base scan has no finding for them.
+    commit(
+        repo,
+        {"pyproject.toml": HSL104_CONFIG, **{f"{name}.py": copy_of_block(name) for name in old}},
+    )
+    branch(repo)
+    added = [name for name in "abc" if name not in old]
+    commit(repo, {f"{name}.py": copy_of_block(name) for name in added})
+
+    code, result = gate(capsys, repo)
+
+    assert code == 1
+    assert reported(result) == [("HSL104", f"{name}.py") for name in added]
+    assert {related["path"] for related in result["findings"][0]["related"]} >= {
+        f"{name}.py" for name in old
+    }
+
+
+def test_a_copy_made_only_by_deleting_lines_is_old(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    extra = "        print(total, value, other, third, result)\n"
+    commit(
+        repo,
+        {
+            "pyproject.toml": HSL104_CONFIG,
+            "a.py": copy_of_block("a"),
+            "b.py": copy_of_block("b"),
+            "c.py": copy_of_block("c", extra=extra),
+        },
+    )
+    branch(repo)
+    commit(repo, {"c.py": copy_of_block("c")})
+
+    code, result = gate(capsys, repo)
+
+    assert (code, reported(result)) == (0, [])
+    assert result["base"]["preexisting_count"] == 3
+
+
+def test_a_copy_made_by_editing_a_line_is_new(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(
+        repo,
+        {
+            "pyproject.toml": HSL104_CONFIG,
+            "a.py": copy_of_block("a"),
+            "b.py": copy_of_block("b"),
+            "c.py": copy_of_block("c").replace("total * 2", "total * 5"),
+        },
+    )
+    branch(repo)
+    commit(repo, {"c.py": copy_of_block("c")})
+
+    _, result = gate(capsys, repo)
+
+    assert reported(result) == [("HSL104", "c.py")]
+
+
+def test_a_second_copy_pasted_above_an_old_one_in_its_file_is_the_one_reported(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(
+        repo,
+        {"pyproject.toml": HSL104_CONFIG, **{f"{n}.py": copy_of_block(n) for n in "abc"}},
+    )
+    branch(repo)
+    commit(repo, {"a.py": f"{copy_of_block('new')}\n\n{copy_of_block('a')}"})
+
+    _, result = gate(capsys, repo)
+
+    assert [(finding["path"], finding["line"]) for finding in result["findings"]] == [("a.py", 1)]
+
+
+def test_a_symlink_replaced_by_a_copy_of_its_target_is_new(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(
+        repo,
+        {"pyproject.toml": HSL104_CONFIG, **{f"{n}.py": copy_of_block(n) for n in "ab"}},
+    )
+    (repo / "c.py").symlink_to("a.py")
+    commit(repo, {})
+    branch(repo)
+    (repo / "c.py").unlink()
+    commit(repo, {"c.py": copy_of_block("a")})
+
+    _, result = gate(capsys, repo)
+
+    assert reported(result) == [("HSL104", "c.py")]
+
+
 def test_renaming_a_file_with_a_copy_passes_hsl104(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = '[tool.house-lint]\nselect = ["HSL104"]\n'
     copies = {f"{name}.py": f"def handle_{name}(value, other, third):\n{BLOCK}" for name in "abc"}
-    commit(repo, {"pyproject.toml": config, **copies})
+    commit(repo, {"pyproject.toml": HSL104_CONFIG, **copies})
     branch(repo)
     git(repo, "mv", "a.py", "z.py")
     commit(repo, {})

@@ -50,7 +50,7 @@ Acceptance criteria:
 
 ## KI-003: jscpd reads the files from disk separately from house-lint's read
 
-Status: open
+Status: resolved — fixed by #96
 Recorded: 2026-11-09 (39)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation
@@ -69,6 +69,9 @@ If it's ever seen, mention in docs/rules.md that an edit during a run can mispla
 
 Acceptance criteria:
 - A non-reproducible HSL104 finding traced to a mid-run edit is explained in the docs.
+
+Resolution:
+jscpd now reads temporary copies written from the bytes house-lint loaded, so both see the same content.
 
 ## KI-004: jscpd's report is read whole into memory
 

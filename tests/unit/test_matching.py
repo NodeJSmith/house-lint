@@ -8,13 +8,14 @@ def finding(path: str, line: int, message: str = "import inside function body") 
     return Finding("HSL002", path, line, 5, line, 16, message)
 
 
-def new(head, base, *, head_text=None, base_text=None, renames=None):
+def new(head, base, *, head_text=None, base_text=None, renames=None, added_inside=lambda _: True):
     return match_by_key(
         head,
         base,
         head_text=head_text or {},
         base_text=base_text or {},
         renames=renames or {},
+        added_inside=lambda _: True,
     )
 
 
@@ -65,7 +66,12 @@ def test_a_renamed_file_counts_as_the_same_file() -> None:
     text = {item: "importjson" for item in [added, renamed, *base]}
 
     with_rename = new(
-        [added, renamed], base, head_text=text, base_text=text, renames={"new.py": "old.py"}
+        [added, renamed],
+        base,
+        head_text=text,
+        base_text=text,
+        renames={"new.py": "old.py"},
+        added_inside=lambda _: True,
     )
     without = new([added, renamed], base, head_text=text, base_text=text)
 

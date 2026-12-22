@@ -7,10 +7,12 @@ merge-base of `<ref>` and `HEAD`, so only the head's own commits can introduce a
 """
 
 import os
+import re
 import tempfile
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 
 from house_lint.config import ConfigError, LintConfig, SelectionOverrides
@@ -21,7 +23,7 @@ from house_lint.discovery import (
     run_git,
 )
 from house_lint.language import Language, language_for
-from house_lint.matching import RenameMap, SpanText, strip_whitespace
+from house_lint.matching import AddedInside, RenameMap, SpanText, strip_whitespace
 from house_lint.pipeline import CacheLocation, run_scan
 from house_lint.python_source import decode_python
 from house_lint.results import BaseComparison, Finding, LintError, ScanResult, error
@@ -31,6 +33,8 @@ from house_lint.source import LoadFailure, load_file
 GIT_HINT = "--base needs a git repository holding both commits; in CI, fetch full history"
 # The git tree mode of a symlink.
 SYMLINK_MODE = b"120000"
+# A diff hunk's header, capturing where its head-side lines start and how many there are.
+HUNK_PATTERN = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
 
 class GateFailure(Exception):
@@ -128,6 +132,7 @@ def run_gate(
                 head_text=span_texts(head_result.findings, head_tree.root),
                 base_text=span_texts(base_result.findings, base_tree.root),
                 renames=renames,
+                added_inside=added_lines_check(top, head_tree.root, base_tree.root, renames),
             )
             errors = (
                 *labelled(head_result.errors, "head", head_tree, top),
@@ -334,6 +339,7 @@ def new_findings(
     head_text: SpanText,
     base_text: SpanText,
     renames: RenameMap,
+    added_inside: AddedInside,
 ) -> tuple[Finding, ...]:
     """Pair each rule's findings with its own matcher and return the head findings left over."""
     base_by_rule = by_rule(base_findings)
@@ -347,9 +353,64 @@ def new_findings(
                 head_text=head_text,
                 base_text=base_text,
                 renames=renames,
+                added_inside=added_inside,
             )
         )
     return tuple(new)
+
+
+def added_lines_check(
+    top: Path, head_root: Path, base_root: Path, renames: RenameMap
+) -> AddedInside:
+    """Build the check for added lines inside a finding, diffing each file only when first asked."""
+
+    @cache
+    def added_in(path: str) -> frozenset[int] | None:
+        return added_lines(top, head_root / path, base_root / renames.get(path, path))
+
+    def added_inside(finding: Finding) -> bool:
+        if finding.line is None or finding.end_line is None:
+            return True
+        added = added_in(finding.path)
+        return added is None or not added.isdisjoint(range(finding.line, finding.end_line + 1))
+
+    return added_inside
+
+
+def added_lines(top: Path, head_file: Path, base_file: Path) -> frozenset[int] | None:
+    """The head file's lines that the base file lacks, or None when there is no base file.
+
+    A changed line counts as added, and one whose whitespace alone changed doesn't. A base symlink
+    is no base file: the scan skipped it, and it can lead out of the extraction. `--minimal` keeps
+    git from reporting a pure deletion as a change, and the other flags keep user config and
+    attributes out of the output.
+    """
+    if base_file.is_symlink() or not base_file.is_file():
+        return None
+    if head_file.read_bytes() == base_file.read_bytes():
+        return frozenset()
+    args = (
+        "diff",
+        "--no-index",
+        "--unified=0",
+        "--inter-hunk-context=0",
+        "--minimal",
+        "--ignore-all-space",
+        "--text",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--",
+        str(base_file),
+        str(head_file),
+    )
+    # With `--no-index`, exit status 1 means the files differ.
+    output = run_git(top, args, accepted=(0, 1), hint=GIT_HINT).stdout
+    lines: set[int] = set()
+    for start, count in HUNK_PATTERN.findall(output):
+        first = int(start)
+        lines.update(range(first, first + int(count or 1)))
+    return frozenset(lines)
 
 
 def by_rule(findings: Iterable[Finding]) -> Mapping[str, list[Finding]]:
