@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from house_lint.config import DEFAULT_INCLUDE
@@ -11,7 +12,15 @@ from house_lint.reporters import (
     shadowed_config_note,
     zero_file_guidance,
 )
-from house_lint.results import Finding, LintError, RelatedLocation, RuleInfo, RuleList, ScanResult
+from house_lint.results import (
+    Finding,
+    LintError,
+    RelatedLocation,
+    RuleInfo,
+    RuleList,
+    ScanResult,
+    error,
+)
 
 
 def _zero_file_note(
@@ -56,6 +65,36 @@ def test_reporters_render_deterministic_text_and_complete_json(tmp_path: Path) -
     rendered = render_json(result, zero_file_note=None)
     assert json.loads(rendered) == result.to_dict()
     assert rendered == render_json(result, zero_file_note=None)
+
+
+def test_json_reporter_replaces_undecodable_path_bytes_everywhere(tmp_path: Path) -> None:
+    bad = os.fsdecode(b"bad_\xff.py")
+    result = ScanResult(
+        tmp_path / bad,
+        tmp_path / bad,
+        ("HSL104", "HSL900"),
+        1,
+        (
+            Finding(
+                "HSL104", bad, 1, 1, 2, 1, "copy", (RelatedLocation(bad, None, None, None, None),)
+            ),
+        ),
+        errors=(error("path", "discovery", "stat", f"cannot read {bad}", path=bad),),
+    )
+
+    rendered = render_json(result, zero_file_note=None, shadowed=(tmp_path / bad,))
+
+    data = json.loads(rendered)
+    json.dumps(data, ensure_ascii=False).encode("utf-8")  # raises on a surrogate
+    replaced = "bad_\ufffd.py"
+    assert data["root"] == data["config"] == str(tmp_path / replaced)
+    assert data["shadowed_config"] == [str(tmp_path / replaced)]
+    assert data["findings"][0]["path"] == replaced
+    assert data["findings"][0]["related"][0]["path"] == replaced
+    assert data["errors"][0]["path"] == replaced
+    assert data["errors"][0]["message"] == f"cannot read {replaced}"
+    # Text output keeps the name as Python decoded it.
+    assert f"{bad}:1:1: HSL104 copy" in render_text(result, zero_file_note=None)
 
 
 def test_rule_list_reporters_include_stable_enablement() -> None:
