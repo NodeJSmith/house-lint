@@ -100,4 +100,14 @@ IDs: `HSL001`-`HSL0xx` are on by default and `HSL1xx` are opt-in code-pattern ru
 
 - **Commits and PR titles** follow Conventional Commits, enforced in CI on PR titles. PR titles become changelog entries; see `.claude/rules/changelog-quality.md`, which also explains why `.claude/` changes are typed `chore:` here.
 - **Releases** are automated by release-please. Don't hand-edit `CHANGELOG.md` or bump `version` in `pyproject.toml`.
-- **CodeRabbit** has `auto_review.enabled: false`. After opening a PR or pushing to one, comment `@coderabbitai full review` to trigger it.
+
+## CodeRabbit reviews
+
+CodeRabbit doesn't review PRs here on its own (`.coderabbit.yaml`): its rate limit is shared with every other repo. After opening a PR, comment `@coderabbitai review` on it when the change is worth a second reviewer:
+
+- the suppression rules (`HSL900`, `HSL901`), where a mistake hides other findings
+- the result cache or `--base` matching, where a mistake reports the wrong result with no error
+- a new rule, or a change to the CLI, config or JSON contract
+- a diff over about 200 lines of non-test code
+
+Skip it for docs, dependency updates, test-only changes, and a small fix with a test that pins it. A request reviews the current push only, so ask again after pushing fixes if they need a second look.
