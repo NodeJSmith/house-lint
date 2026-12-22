@@ -148,7 +148,7 @@ repos:
         name: house-lint duplicates
         args: [--select, HSL104]
         stages: [pre-push]
-        additional_dependencies: ["jscpd==5.4.1"]
+        additional_dependencies: ["jscpd==5.4.4"]
 ```
 
 Turn `HSL104` on with `--select` in the pre-push hook, not with `extend-select` in `pyproject.toml`: config selection also applies to the commit-stage `house-lint` hook, whose environment has no jscpd, so every commit would fail with a `project-rule-error`.

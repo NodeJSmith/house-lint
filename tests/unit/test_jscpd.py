@@ -1,4 +1,4 @@
-"""The jscpd adapter: real jscpd 5.4.1 for its output, a fake binary for each failure."""
+"""The jscpd adapter: real jscpd 5.4.4 for its output, a fake binary for each failure."""
 
 import sys
 import tomllib
@@ -27,7 +27,7 @@ mode = os.environ["FAKE_JSCPD"]
 if sys.argv[1:] == ["--version"]:
     if mode == "hang-version":
         time.sleep(30)
-    print("jscpd 5.3.0" if mode == "old" else "jscpd 5.4.1")
+    print("jscpd 5.3.0" if mode == "old" else "jscpd 5.4.4")
     sys.exit(0)
 config = json.loads(pathlib.Path(sys.argv[2]).read_text())
 report = pathlib.Path(config["output"]) / "jscpd-report.json"
@@ -127,7 +127,7 @@ def test_copies_within_one_file_are_found(tmp_path: Path) -> None:
     assert (pair.first.line, pair.second.line) == (1, 11)
 
 
-def test_a_block_must_span_more_than_min_lines(tmp_path: Path) -> None:
+def test_a_block_must_span_at_least_min_lines(tmp_path: Path) -> None:
     lines = "".join(f"alpha_{i} = compute(beta_{i}, gamma_{i}, delta_{i})\n" for i in range(5))
     paths: list[Path] = []
     for name in ("a", "b"):
@@ -135,8 +135,8 @@ def test_a_block_must_span_more_than_min_lines(tmp_path: Path) -> None:
         path.write_text(lines)
         paths.append(path.resolve())
 
-    assert find_clones(contents(paths), min_tokens=10, min_lines=5).pairs == []
-    assert len(find_clones(contents(paths), min_tokens=10, min_lines=4).pairs) == 1
+    assert find_clones(contents(paths), min_tokens=10, min_lines=6).pairs == []
+    assert len(find_clones(contents(paths), min_tokens=10, min_lines=5).pairs) == 1
 
 
 def test_a_projects_own_jscpd_config_doesnt_change_what_is_compared(
@@ -161,7 +161,7 @@ def test_an_analysis_crash_says_why_without_the_install_hint(tmp_path: Path, fak
 @pytest.mark.parametrize(
     ("mode", "reason"),
     [
-        ("old", "jscpd 5.4.1 is required, found 5.3.0"),
+        ("old", "jscpd 5.4.4 is required, found 5.3.0"),
         ("garbage", "jscpd's report could not be read"),
         ("wrong-shape", "jscpd's report could not be read"),
         ("stranger", "jscpd reported a file it was not given: /elsewhere/x.py"),

@@ -1,4 +1,4 @@
-"""Running jscpd 5.4.1 on a set of file contents and reading its report as typed clone pairs.
+"""Running jscpd 5.4.4 on a set of file contents and reading its report as typed clone pairs.
 
 Every failure raises `ProjectRuleFailure`, since a project rule is the only caller. A failure whose
 likeliest cause is a broken or mismatched install names the `duplicates` extra: a missing binary, a
@@ -22,7 +22,7 @@ from msgspec import Meta
 
 from house_lint.project_rule import ProjectRuleFailure
 
-JSCPD_VERSION = "5.4.1"
+JSCPD_VERSION = "5.4.4"
 TIMEOUT_SECONDS = 120
 REPORT_NAME = "jscpd-report.json"
 PYTHON_FORMAT = "python"
