@@ -256,7 +256,7 @@ PROJECT_RULES: Mapping[str, ProjectRule[Any]] = rules_by_id(
             frozenset({Language.PYTHON}),
             HSL104Options,
             base_match=duplicate_code.match_new,
-            base_compared=duplicate_code.blank_imports,
+            base_compared=duplicate_code.matched_text,
         ),
     )
 )

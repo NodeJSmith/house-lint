@@ -1,7 +1,9 @@
 """HSL104: code copied across a project, found by jscpd and grouped into clusters of copies."""
 
 import ast
+import io
 import sys
+import tokenize
 from collections import defaultdict
 from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
@@ -117,6 +119,24 @@ def blank_imports(text: str) -> str:
             end = node.end_col_offset if number == node.end_lineno else len(line)
             lines[number - 1] = line[:start] + b" " * (end - start) + line[end:]
     return b"\n".join(lines).decode()
+
+
+def matched_text(text: str) -> str:
+    """The part of Python source that HSL104 matches on: imports turned to spaces, comments cut.
+
+    jscpd skips comments itself, so only `--base`, which compares text, needs them gone.
+    """
+    blanked = blank_imports(text)
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (SyntaxError, tokenize.TokenError):
+        return blanked
+    lines = blanked.split("\n")
+    for token in tokens:
+        if token.type == tokenize.COMMENT:
+            # A comment runs to the end of its line, so no column after it can move.
+            lines[token.start[0] - 1] = lines[token.start[0] - 1][: token.start[1]]
+    return "\n".join(lines)
 
 
 def statements_to_blank(tree: ast.Module) -> list[ast.stmt]:
@@ -336,4 +356,4 @@ def containment_partner(
     return best
 
 
-__all__ = ["HSL104Options", "blank_imports", "clusters", "match_new", "run"]
+__all__ = ["HSL104Options", "clusters", "match_new", "matched_text", "run"]

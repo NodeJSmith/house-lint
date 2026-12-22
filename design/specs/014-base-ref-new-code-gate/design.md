@@ -310,5 +310,5 @@ D6's table accepted that a pair growing to three copies reports all three. In us
 
 - **Not chosen: pairing against base groups under `min_occurrences`.** It misses a lone original that the PR copies twice, since jscpd never lists code without a copy.
 - **A copy made only by deleting lines is old.** The gate is there to stop pasted code, and SonarQube's PR analysis likewise reports only on added and changed lines. A run without `--base` still reports the group.
-- **Both checks ignore imports**, as HSL104's matching does (#96), through the rule's `base_compared`. Otherwise editing an import inside an old copy would report it.
+- **Both checks ignore imports and comments**, as HSL104's matching does (#96), through the rule's `base_compared`. Otherwise editing either inside an old copy would report it.
 - This supersedes D5's "no per-file diff or read cache": each file holding an HSL104 finding is diffed once.

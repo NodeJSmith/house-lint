@@ -514,6 +514,23 @@ def test_editing_only_an_import_inside_an_old_copy_leaves_it_old(
     assert reported(result) == [("HSL104", "d.py")]
 
 
+@pytest.mark.parametrize("name", ["value", "é"])
+def test_editing_only_comments_inside_an_old_copy_leaves_it_old(
+    repo: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    def copy(owner: str, trailing: str = "", line: str = "") -> str:
+        text = copy_of_block(owner, extra=line).replace("value", name)
+        return text.replace("total * 2\n", f"total * 2{trailing}\n")
+
+    commit(repo, {"pyproject.toml": HSL104_CONFIG, **{f"{n}.py": copy(n) for n in "abc"}})
+    branch(repo)
+    commit(repo, {"a.py": copy("a", "  # noqa: é", "        # explained here\n")})
+
+    code, result = gate(capsys, repo)
+
+    assert (code, reported(result)) == (0, [])
+
+
 def test_autocrlf_does_not_fail_the_gate(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     commit(
         repo,
