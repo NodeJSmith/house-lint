@@ -63,7 +63,7 @@ Flags code copied across the project, the kind a fixture, helper, or `parametriz
 - **Explicit paths.** `house-lint check a.py` still compares `a.py` against the whole configured scope, but reports only copies in `a.py`, and `files scanned` counts only the files named. A named file outside `include` is compared too. See [pre-commit](../README.md#pre-commit) for running it before a push. Turn it on there with `--select`, not with `extend-select` in config, as that section explains.
 - **Every run.** Nothing `HSL104` finds is cached: jscpd runs on every scan that enables it.
 - **Under [`--base`](new-code-gating.md).** Only the copies a PR added are reported.
-    - A copy with no added or changed line inside it is old. So the older copies stay old when a PR completes a group, and so does a copy made only by deleting the lines that set it apart. A run without `--base` still reports both. Changes to imports, comments, blank lines, and whitespace don't count.
+    - A copy with no added or changed line inside it is old. So the older copies stay old when a PR completes a group, and so does a copy made only by deleting the lines that set it apart. A run without `--base` still reports both. Changes to imports, comments, blank lines, and whitespace don't count, but rewrapping code onto different lines does.
     - A copy with an added or changed line is still old if it pairs with a copy reported at the merge-base: one holding the same code, or, failing that, code that contains it or is contained in it. So a moved copy, or a rename that makes jscpd match copies over different lines, still passes. An old copy extended with more copied lines stays old.
 
 jscpd's own `jscpd:ignore` comments are not supported; use house-lint pragmas.

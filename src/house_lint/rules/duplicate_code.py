@@ -128,14 +128,21 @@ def matched_text(text: str) -> str:
     """
     blanked = blank_imports(text)
     try:
+        # Not `blanked`: blanking an indented `import os; x = 1` deepens the line's indent, which
+        # the tokenizer rejects.
         tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (SyntaxError, tokenize.TokenError):
         return blanked
+    originals = text.split("\n")
     lines = blanked.split("\n")
     for token in tokens:
         if token.type == tokenize.COMMENT:
+            # The column counts characters, but a blanked line keeps only byte columns: a non-ASCII
+            # import becomes more spaces than it had characters.
+            row, column = token.start[0] - 1, token.start[1]
+            end = len(originals[row][:column].encode())
             # A comment runs to the end of its line, so no column after it can move.
-            lines[token.start[0] - 1] = lines[token.start[0] - 1][: token.start[1]]
+            lines[row] = lines[row].encode()[:end].decode()
     return "\n".join(lines)
 
 

@@ -387,7 +387,9 @@ def added_lines_check(
 def added_lines(workspace: Path, base: str, head: str) -> frozenset[int]:
     """The numbers of the lines in `head` that `base` lacks, by a git diff of the two texts.
 
-    A changed line counts as added; a blank line, or one whose whitespace alone changed, doesn't.
+    A changed line counts as added, unless only its whitespace changed. A line that is blank in
+    `head` never counts, even one that replaced code. That covers code replaced by a comment or an
+    import when the rule's `base_compared` blanks those.
     `--minimal` keeps git from reporting a pure deletion as a change, and the other flags keep user
     config and attributes out of the output.
     """
@@ -403,7 +405,6 @@ def added_lines(workspace: Path, base: str, head: str) -> frozenset[int]:
         "--inter-hunk-context=0",
         "--minimal",
         "--ignore-all-space",
-        "--ignore-blank-lines",
         "--text",
         "--no-color",
         "--no-ext-diff",
@@ -414,10 +415,15 @@ def added_lines(workspace: Path, base: str, head: str) -> frozenset[int]:
     )
     # With `--no-index`, exit status 1 means the files differ.
     output = run_git(workspace, args, accepted=(0, 1), hint=GIT_HINT).stdout
+    head_lines = head.split("\n")
     lines: set[int] = set()
     for start, count in HUNK_PATTERN.findall(output):
         first = int(start)
-        lines.update(range(first, first + int(count or 1)))
+        lines.update(
+            number
+            for number in range(first, first + int(count or 1))
+            if head_lines[number - 1].strip()
+        )
     return frozenset(lines)
 
 

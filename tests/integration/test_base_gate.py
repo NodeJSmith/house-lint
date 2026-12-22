@@ -457,6 +457,31 @@ def test_a_copy_made_only_by_deleting_lines_is_old(
     assert result["base"]["preexisting_count"] == 3
 
 
+@pytest.mark.parametrize(
+    "replacement", ["\n", "        # print(total)\n"], ids=["blanked", "commented_out"]
+)
+def test_a_copy_made_only_by_removing_a_statement_in_place_is_old(
+    repo: Path, capsys: pytest.CaptureFixture[str], replacement: str
+) -> None:
+    extra = "        print(total, value, other, third, result)\n"
+    commit(
+        repo,
+        {
+            "pyproject.toml": HSL104_CONFIG,
+            "a.py": copy_of_block("a"),
+            "b.py": copy_of_block("b"),
+            "c.py": copy_of_block("c", extra=extra),
+        },
+    )
+    branch(repo)
+    commit(repo, {"c.py": copy_of_block("c", extra=replacement)})
+
+    code, result = gate(capsys, repo)
+
+    assert (code, reported(result)) == (0, [])
+    assert result["base"]["preexisting_count"] == 3
+
+
 def test_a_copy_made_by_editing_a_line_is_new(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -471,6 +496,32 @@ def test_a_copy_made_by_editing_a_line_is_new(
     )
     branch(repo)
     commit(repo, {"c.py": copy_of_block("c")})
+
+    _, result = gate(capsys, repo)
+
+    assert reported(result) == [("HSL104", "c.py")]
+
+
+def test_an_edit_after_a_non_ascii_import_on_its_line_makes_a_copy_new(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The blanked import is longer in characters than the original, so cutting the comment at its
+    # original character column would cut the edited code too.
+    def copy(name: str) -> str:
+        line = "import 模模块; result = total * 2  # comment"
+        return copy_of_block(name).replace("result = total * 2", line)
+
+    commit(
+        repo,
+        {
+            "pyproject.toml": HSL104_CONFIG,
+            "a.py": copy("a"),
+            "b.py": copy("b"),
+            "c.py": copy("c").replace("total * 2", "total * 5"),
+        },
+    )
+    branch(repo)
+    commit(repo, {"c.py": copy("c")})
 
     _, result = gate(capsys, repo)
 

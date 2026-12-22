@@ -312,3 +312,4 @@ D6's table accepted that a pair growing to three copies reports all three. In us
 - **A copy made only by deleting lines is old.** The gate is there to stop pasted code, and SonarQube's PR analysis likewise reports only on added and changed lines. A run without `--base` still reports the group.
 - **Both checks ignore imports and comments**, as HSL104's matching does (#96), through the rule's `base_compared`. Otherwise editing either inside an old copy would report it.
 - This supersedes D5's "no per-file diff or read cache": each file holding an HSL104 finding is diffed once.
+- **The line diff was kept over a token diff.** A token diff would ignore rewrapping and see whitespace edits inside strings, but it misaligns when code is added directly above an old copy and would report that old copy. See the [prior-art brief](../../research/2026-12-22-new-duplicate-in-pr/prior-art.md) and [KI-007](known-issues.md).

@@ -15,6 +15,7 @@ from house_lint.rules.duplicate_code import (
     Occurrence,
     clusters,
     match_new,
+    matched_text,
     run,
 )
 from house_lint.source import LoadedFile
@@ -379,3 +380,13 @@ def test_an_untouched_occurrence_keeps_its_base_partner_from_a_new_copy() -> Non
     head = {copy_at("new.py", 1, 5): "block", copy_at("old.py", 1, 6): "block+"}
 
     assert added(head, base, untouched=("old.py",)) == (copy_at("new.py", 1, 5),)
+
+
+def test_matched_text_cuts_a_comment_after_a_non_ascii_import_without_cutting_code() -> None:
+    # Blanking keeps byte columns, so the import turns into more characters than it had. The
+    # import shares its line with a statement in an indented block, so the blanked text alone
+    # doesn't tokenize.
+    text = "def f():\n    import 模模块; result = 100  # comment\n    return result  # other\n"
+
+    blank = " " * len("import 模模块".encode())
+    assert matched_text(text) == f"def f():\n    {blank}; result = 100  \n    return result  \n"
