@@ -4,13 +4,16 @@
 #
 # fix works the size:small issues into PRs, and review takes those PRs through CI and any CodeRabbit
 # feedback to merge. There are no new-code gates here, and scan isn't on, so there is no [scan].
+#
+# The all-files runs below skip end-of-file-fixer: it opens every file for writing, and the sandbox
+# mounts .claude/commands/ read-only. It still runs on the changed files at each commit, and in CI.
 schema_version = 2
 
 [review]
 # Workflow `name:` values whose failures get CI triage (rerun or park) instead of a review session.
 test_workflows = ["CI"]
 checks = """
-**Before committing.** Run `uv run pytest` (about a minute) and `prek run --all-files --stage pre-push` (Ruff, Pyright, house-lint on itself, typos).
+**Before committing.** Run `uv run pytest` (about a minute) and `SKIP=end-of-file-fixer prek run --all-files --stage pre-push` (Ruff, Pyright, house-lint on itself, typos).
 """
 
 [fix]
@@ -19,7 +22,7 @@ checks = """
 
 **Undecided issues.** An issue with a "Design decision needed" section and no answer in its comments is a `NEEDS_HUMAN` bail.
 
-**Tests, lint and types.** `uv run pytest` (about a minute), `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and `prek run --all-files --stage pre-push`, which also runs house-lint on itself. There are no new-code gates.
+**Tests, lint and types.** `uv run pytest` (about a minute), `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and `SKIP=end-of-file-fixer prek run --all-files --stage pre-push`, which also runs house-lint on itself. There are no new-code gates.
 
 **Docs.** A change to behavior or options updates `docs/` and `README.md` in the same PR (CLAUDE.md, "Adding a rule").
 
@@ -28,7 +31,7 @@ checks = """
 ship_checks = """
 **Why CI covers the rest.** `.github/workflows/ci.yml` runs the full suite on Python 3.11 through 3.14, so run only the test files that cover the change: `uv run pytest <files>`.
 
-**Lint and type checks.** `prek run --all-files --stage pre-push`.
+**Lint and type checks.** `SKIP=end-of-file-fixer prek run --all-files --stage pre-push`.
 
 **Repairs the repair pass may make**, besides a formatter or a lint rule's `--fix`: none.
 
