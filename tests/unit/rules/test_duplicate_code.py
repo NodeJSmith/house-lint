@@ -1,5 +1,6 @@
 """HSL104: grouping jscpd's pairs into clusters, and the candidates a real jscpd run gives."""
 
+from collections.abc import Container
 from pathlib import Path
 
 import msgspec
@@ -7,7 +8,6 @@ import pytest
 from _source_helpers import load, write_file
 
 from house_lint.jscpd import ClonePair, Fragment
-from house_lint.project_rule import ProjectRuleFailure
 from house_lint.results import Finding
 from house_lint.rules.duplicate_code import (
     MAX_OPTION_VALUE,
@@ -15,6 +15,7 @@ from house_lint.rules.duplicate_code import (
     Occurrence,
     clusters,
     match_new,
+    matched_text,
     run,
 )
 from house_lint.source import LoadedFile
@@ -36,6 +37,24 @@ def summarize(rows, limit, offset):
     names = [row.name.upper() for row in picked[offset:]]
     joined = ", ".join(names) + " and " + str(len(rows))
     return {"names": names, "joined": joined, "count": len(picked)}
+"""
+IMPORTS = """\
+import collections.abc as abc
+
+import json
+import typing
+from pathlib import Path
+from typing import TYPE_CHECKING
+from package.models import (
+    First,  # a comment
+    Second,
+    Third,
+    Fourth,
+)
+
+if TYPE_CHECKING:
+    from package.bus import Bus, Event, Listener
+    from package.scheduler import Job, Scheduler
 """
 
 
@@ -170,16 +189,92 @@ def test_debug_reports_how_many_files_jscpd_analyzed(
     assert "HSL104: jscpd analyzed 2 of 3 files" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("target", ["c.txt", "c.foo", "cnoext"])
-def test_a_py_symlink_to_a_file_without_the_suffix_fails_loudly(
-    tmp_path: Path, target: str
-) -> None:
+@pytest.mark.parametrize("target", ["c.txt", "cnoext"])
+def test_a_py_symlink_to_a_file_without_the_suffix_is_compared(tmp_path: Path, target: str) -> None:
     files = copies(tmp_path, "a", "b")
     write_file(tmp_path, target, f"def handle_c(value, other, third):\n{BLOCK}")
     (tmp_path / "c.py").symlink_to(tmp_path / target)
 
-    with pytest.raises(ProjectRuleFailure, match=f"read .*{target} as Python"):
-        run((*files, load(tmp_path / "c.py")), HSL104Options(), debug=False)
+    [candidate] = run((*files, load(tmp_path / "c.py")), HSL104Options(), debug=False)
+
+    assert [loc.file.relative_path for loc in candidate.locations] == ["a.py", "b.py", "c.py"]
+
+
+def places(directory: Path, template: str) -> list[tuple[str, int | None, int | None]]:
+    """Run HSL104 on three files of `template`, `{name}` differing, and list what it reports."""
+    files = tuple(
+        load(write_file(directory, f"{name}.py", template.replace("{name}", name)))
+        for name in ("a", "b", "c")
+    )
+    return [
+        (location.file.relative_path, location.line, location.end_line)
+        for candidate in run(files, HSL104Options(), debug=False)
+        for location in candidate.locations
+    ]
+
+
+@pytest.mark.parametrize(
+    "imports",
+    [
+        IMPORTS,
+        IMPORTS.replace("if TYPE_CHECKING:", "if typing.TYPE_CHECKING:"),
+        IMPORTS + "else:\n    from package.fallback import Bus, Event, Listener, Job\n",
+        "def load_{name}():\n" + "".join(f"    import module_{i}.part as p{i}\n" for i in range(9)),
+        IMPORTS + "\n\nasync def handler_a(event) -> None:\n    pass\n",
+    ],
+    ids=["guard", "typing-attribute", "guard-with-else", "inside-a-function", "stub-after"],
+)
+def test_shared_imports_are_not_a_copy(tmp_path: Path, imports: str) -> None:
+    assert places(tmp_path, imports) == []
+
+
+def test_a_copy_beside_shared_imports_is_located_without_them(tmp_path: Path) -> None:
+    first = IMPORTS.count("\n") + 1
+    last = first + SECOND.count("\n") - 1
+
+    found = places(tmp_path, f"{IMPORTS}{SECOND}import os, sys\n")
+
+    assert found == [(f"{name}.py", first, last) for name in "abc"]
+
+
+def test_a_copy_with_an_import_inside_it_still_reports_as_one_place(tmp_path: Path) -> None:
+    body = BLOCK.replace("    else:", "        import json\n    else:")
+
+    found = places(tmp_path, f"def handle_{{name}}(value, other, third):\n{body}")
+
+    assert found == [(f"{name}.py", 1, 9) for name in "abc"]
+
+
+def test_code_sharing_a_line_or_a_guard_with_an_import_still_counts(tmp_path: Path) -> None:
+    guarded = "if TYPE_CHECKING:\n    import os\n" + "".join(
+        f"    alias_{i} = os.PathLike[str] | None\n" for i in range(8)
+    )
+
+    assert places(tmp_path, f"from typing import TYPE_CHECKING\n{guarded}") != []
+    one_line = "".join(f"import m{i}; value_{i} = m{i}.load(1, 2, 3)\n" for i in range(8))
+    assert places(tmp_path, one_line) != []
+
+
+@pytest.mark.parametrize("broken", ["def (:\n", "x = '\\ud800' + '\x00'\n"])
+def test_a_file_that_does_not_parse_is_compared_as_it_is(tmp_path: Path, broken: str) -> None:
+    template = f"def handle_{{name}}(value, other, third):\n{BLOCK}{broken}"
+
+    assert [path for path, _, _ in places(tmp_path, template)] == ["a.py", "b.py", "c.py"]
+
+
+def test_columns_count_utf8_bytes_whatever_the_files_encoding(tmp_path: Path) -> None:
+    files: list[LoadedFile] = []
+    for name in ("a", "b", "c"):
+        text = f"# coding: latin-1\nimport os\ndef {name}é(value, other, third):\n{BLOCK}"
+        path = tmp_path / f"{name}.py"
+        path.write_bytes(text.encode("latin-1"))
+        files.append(load(path))
+
+    [candidate] = run(tuple(files), HSL104Options(), debug=False)
+
+    assert {(loc.line, loc.column) for loc in candidate.locations} == {
+        (3, len("def aé".encode()) + 1)
+    }
 
 
 def test_a_symlinked_spelling_of_a_file_is_not_a_copy_of_itself(tmp_path: Path) -> None:
@@ -210,8 +305,18 @@ def copy_at(path: str, line: int, end_line: int, places: int = 3) -> Finding:
     return Finding("HSL104", path, line, 1, end_line, 10, message)
 
 
-def added(head: dict[Finding, str], base: dict[Finding, str], renames=None) -> tuple[Finding, ...]:
-    return match_new(list(head), list(base), head_text=head, base_text=base, renames=renames or {})
+def added(
+    head: dict[Finding, str], base: dict[Finding, str], renames=None, untouched: Container[str] = ()
+) -> tuple[Finding, ...]:
+    """The new occurrences, when every head one has an added line except in `untouched` files."""
+    return match_new(
+        list(head),
+        list(base),
+        head_text=head,
+        base_text=base,
+        renames=renames or {},
+        added_inside=lambda finding: finding.path not in untouched,
+    )
 
 
 def test_a_fourth_copy_is_the_only_new_occurrence_though_the_message_changed() -> None:
@@ -261,3 +366,27 @@ def test_a_copy_unrelated_to_every_base_occurrence_is_new() -> None:
     other = copy_at("b.py", 1, 5)
 
     assert added({other: "different"}, base) == (other,)
+
+
+def test_an_untouched_occurrence_is_old_without_a_base_partner() -> None:
+    head = {copy_at(name, 1, 5): "block" for name in ("a.py", "b.py", "c.py")}
+
+    assert added(head, {}, untouched=("a.py", "b.py")) == (copy_at("c.py", 1, 5),)
+
+
+def test_an_untouched_occurrence_keeps_its_base_partner_from_a_new_copy() -> None:
+    # The new file sorts first, so without the reservation it would take the old copy's partner.
+    base = {copy_at("old.py", 1, 5): "block"}
+    head = {copy_at("new.py", 1, 5): "block", copy_at("old.py", 1, 6): "block+"}
+
+    assert added(head, base, untouched=("old.py",)) == (copy_at("new.py", 1, 5),)
+
+
+def test_matched_text_cuts_a_comment_after_a_non_ascii_import_without_cutting_code() -> None:
+    # Blanking keeps byte columns, so the import turns into more characters than it had. The
+    # import shares its line with a statement in an indented block, so the blanked text alone
+    # doesn't tokenize.
+    text = "def f():\n    import 模模块; result = 100  # comment\n    return result  # other\n"
+
+    blank = " " * len("import 模模块".encode())
+    assert matched_text(text) == f"def f():\n    {blank}; result = 100  \n    return result  \n"

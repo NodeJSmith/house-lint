@@ -1,6 +1,9 @@
 """HSL104: code copied across a project, found by jscpd and grouped into clusters of copies."""
 
+import ast
+import io
 import sys
+import tokenize
 from collections import defaultdict
 from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
@@ -10,11 +13,13 @@ from typing import Annotated
 from msgspec import Meta
 
 from house_lint.jscpd import ClonePair, Fragment, find_clones
-from house_lint.matching import RenameMap, SpanText, exact_passes
+from house_lint.matching import AddedInside, RenameMap, SpanText, exact_passes
 from house_lint.project_rule import Location, ProjectCandidate
+from house_lint.python_source import decode_python
 from house_lint.results import Finding
 from house_lint.rules.options import RuleOptions
 from house_lint.source import LoadedFile
+from house_lint.type_checking import is_type_checking_guard, type_checking_names
 
 DEFAULT_MIN_TOKENS = 30
 DEFAULT_MIN_LINES = 5
@@ -51,12 +56,16 @@ def run(
     files: tuple[LoadedFile, ...], options: HSL104Options, *, debug: bool
 ) -> list[ProjectCandidate]:
     """Report each cluster of at least `min_occurrences` copies as one candidate."""
-    # jscpd is given resolved paths, so a `..` or symlinked spelling can't make a file a copy of
-    # itself; each finding is still reported against the input record's own spelling.
+    # Keyed by resolved path, so a `..` or symlinked spelling can't make a file a copy of itself;
+    # each finding is still reported against the input record's own spelling.
     by_path: dict[Path, LoadedFile] = {}
     for file in files:
         by_path.setdefault(file.path.resolve(), file)
-    report = find_clones(tuple(by_path), min_tokens=options.min_tokens, min_lines=options.min_lines)
+    report = find_clones(
+        {path: compared_content(file) for path, file in by_path.items()},
+        min_tokens=options.min_tokens,
+        min_lines=options.min_lines,
+    )
     if debug:
         # A first clue when a known copy isn't reported: jscpd names no file it skipped.
         print(
@@ -77,6 +86,85 @@ def run(
     ]
     found.sort(key=lambda cluster: reported_order(cluster[0]))
     return [build_candidate(cluster, by_path) for cluster in found]
+
+
+def compared_content(file: LoadedFile) -> bytes:
+    """What jscpd compares for `file`: its text without imports, or its own bytes if undecodable."""
+    try:
+        text = decode_python(file.content)
+    except (LookupError, SyntaxError, UnicodeDecodeError):
+        return file.content
+    return blank_imports(text).encode()
+
+
+def blank_imports(text: str) -> str:
+    """Python source with its imports turned to spaces, every line and byte column unchanged.
+
+    No helper can remove a repeated import, so imports never count toward a copy. They go before
+    jscpd runs, since a match trimmed afterwards would already have met `min_tokens` on the
+    imports' tokens. A `TYPE_CHECKING` guard holding only imports goes whole. Text that doesn't
+    parse is returned unchanged.
+    """
+    try:
+        # Not `parse_python`, which also tokenizes: this runs on every file in scope.
+        tree = ast.parse(text)
+    except (RecursionError, SyntaxError, ValueError):
+        return text
+    lines = [line.encode() for line in text.split("\n")]
+    for node in statements_to_blank(tree):
+        assert node.end_lineno is not None and node.end_col_offset is not None
+        for number in range(node.lineno, node.end_lineno + 1):
+            line = lines[number - 1]
+            start = node.col_offset if number == node.lineno else 0
+            end = node.end_col_offset if number == node.end_lineno else len(line)
+            lines[number - 1] = line[:start] + b" " * (end - start) + line[end:]
+    return b"\n".join(lines).decode()
+
+
+def matched_text(text: str) -> str:
+    """The part of Python source that HSL104 matches on: imports turned to spaces, comments cut.
+
+    jscpd skips comments itself, so only `--base`, which compares text, needs them gone.
+    """
+    blanked = blank_imports(text)
+    try:
+        # Not `blanked`: blanking an indented `import os; x = 1` deepens the line's indent, which
+        # the tokenizer rejects.
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (SyntaxError, tokenize.TokenError):
+        return blanked
+    originals = text.split("\n")
+    lines = blanked.split("\n")
+    for token in tokens:
+        if token.type == tokenize.COMMENT:
+            # The column counts characters, but a blanked line keeps only byte columns: a non-ASCII
+            # import becomes more spaces than it had characters.
+            row, column = token.start[0] - 1, token.start[1]
+            end = len(originals[row][:column].encode())
+            # A comment runs to the end of its line, so no column after it can move.
+            lines[row] = lines[row].encode()[:end].decode()
+    return "\n".join(lines)
+
+
+def statements_to_blank(tree: ast.Module) -> list[ast.stmt]:
+    """Every import at any depth, and every `TYPE_CHECKING` guard whose branches hold only them.
+
+    An import inside such a guard is listed on its own too; blanking it twice changes nothing.
+    """
+    flag_names, module_names = type_checking_names(tree)
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        or (
+            isinstance(node, ast.If)
+            and is_type_checking_guard(node.test, flag_names, module_names)
+            and all(
+                isinstance(child, (ast.Import, ast.ImportFrom))
+                for child in (*node.body, *node.orelse)
+            )
+        )
+    ]
 
 
 def clusters(pairs: Iterable[ClonePair]) -> list[list[Occurrence]]:
@@ -181,22 +269,37 @@ def match_new(
     head_text: SpanText,
     base_text: SpanText,
     renames: RenameMap,
+    added_inside: AddedInside,
 ) -> tuple[Finding, ...]:
-    """Report a head occurrence only when it pairs with no base occurrence, so only added copies.
+    """Report a head occurrence only when lines were added inside it and it pairs with no base one.
 
-    An occurrence's span depends on the copies jscpd paired it with, so a rename or an added copy
-    can grow or shrink an old one. Equal text pairs first, the same file before any file. Then
-    an occurrence pairs with one whose text contains it or is contained in it, the same file
-    first, the closest length winning, then path and line. Exact pairs going first keeps a short
-    new copy from taking a long old one and leaving an untouched copy reported in its place.
+    An untouched occurrence, with no added line, is never reported, even with no base occurrence
+    to pair with: its base group was under `min_occurrences`, or the head commit formed the group
+    by copying it elsewhere or deleting the line that set it apart. It still claims a base
+    occurrence in its own file before the touched ones pair, so a copy pasted beside an old one
+    can't pair in its place.
+
+    Touched occurrences pair by text. An occurrence's span depends on the copies jscpd paired it
+    with, so a rename or an added copy can grow or shrink an old one. Equal text pairs first, the
+    same file before any file. Then an occurrence pairs with one whose text contains it or is
+    contained in it, the same file first, the closest length winning, then path and line. Exact
+    pairs going first keeps a short new copy from taking a long old one.
 
     The exact key is the text, not the message, since the message counts places and so changes
     when a copy is added. Only an occurrence whose file couldn't be read back keys on its message,
     and it never pairs by containment.
     """
+    base_left = list(base)
+    touched: list[Finding] = []
+    for finding in head:
+        if added_inside(finding):
+            touched.append(finding)
+        else:
+            # Claims only: whether it found a partner doesn't matter, since it's old either way.
+            claim_partner(finding, head_text, base_left, base_text, renames, same_file=True)
     head_left, base_left = exact_passes(
-        head,
-        base,
+        touched,
+        base_left,
         key=text_or_message,
         head_text=head_text,
         base_text=base_text,
@@ -205,16 +308,32 @@ def match_new(
     for same_file in (True, False):
         unpaired: list[Finding] = []
         for finding in head_left:
-            text = head_text.get(finding)
-            path = renames.get(finding.path, finding.path) if same_file else None
-            partner = None if not text else containing_partner(text, path, base_left, base_text)
-            if partner is None:
+            if not claim_partner(
+                finding, head_text, base_left, base_text, renames, same_file=same_file
+            ):
                 unpaired.append(finding)
-                continue
-            # Equal findings share one text, so removing any of them is the same pairing.
-            base_left.remove(partner)
         head_left = unpaired
     return tuple(head_left)
+
+
+def claim_partner(
+    finding: Finding,
+    head_text: SpanText,
+    base_left: list[Finding],
+    base_text: SpanText,
+    renames: RenameMap,
+    *,
+    same_file: bool,
+) -> bool:
+    """Remove `finding`'s containment partner from `base_left`, and return whether it had one."""
+    text = head_text.get(finding)
+    path = renames.get(finding.path, finding.path) if same_file else None
+    partner = containment_partner(text, path, base_left, base_text) if text else None
+    if partner is None:
+        return False
+    # Equal findings share one text, so removing any of them is the same pairing.
+    base_left.remove(partner)
+    return True
 
 
 def text_or_message(finding: Finding, text: SpanText) -> Hashable:
@@ -222,7 +341,7 @@ def text_or_message(finding: Finding, text: SpanText) -> Hashable:
     return ("message", finding.message) if span is None else ("text", span)
 
 
-def containing_partner(
+def containment_partner(
     text: str, path: str | None, candidates: list[Finding], candidate_text: SpanText
 ) -> Finding | None:
     """The candidate whose text contains `text` or is contained in it, closest length first.
@@ -244,4 +363,4 @@ def containing_partner(
     return best
 
 
-__all__ = ["HSL104Options", "clusters", "match_new", "run"]
+__all__ = ["HSL104Options", "clusters", "match_new", "matched_text", "run"]

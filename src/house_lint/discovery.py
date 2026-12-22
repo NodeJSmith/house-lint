@@ -72,7 +72,8 @@ _CONFIG_CANDIDATES: tuple[tuple[str, _ConfigTableGetter], ...] = (
 )
 # `core.fsmonitor` names a command in the scanned tree's own `.git/config`, and `ls-files` would
 # otherwise run it, so a tree extracted from an untrusted archive could choose what runs here.
-_GIT_COMMAND = ("git", "-c", "core.fsmonitor=false")
+# `core.safecrlf` warns about line endings under `core.autocrlf`, and `run_git` fails on a warning.
+_GIT_COMMAND = ("git", "-c", "core.fsmonitor=false", "-c", "core.safecrlf=false")
 _LS_FILES_ARGS = ("ls-files", "-z", "--cached", "--others", "--exclude-standard")
 _CHECK_IGNORE_ARGS = ("check-ignore", "-q", ".")
 _GIT_FAILURE_HINT = "pass --no-git to scan without git"

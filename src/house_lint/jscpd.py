@@ -1,4 +1,4 @@
-"""Running jscpd 5.4.1 on a list of files and reading its report as typed clone pairs.
+"""Running jscpd 5.4.1 on a set of file contents and reading its report as typed clone pairs.
 
 Every failure raises `ProjectRuleFailure`, since a project rule is the only caller. A failure whose
 likeliest cause is a broken or mismatched install names the `duplicates` extra: a missing binary, a
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -21,13 +21,11 @@ import msgspec
 from msgspec import Meta
 
 from house_lint.project_rule import ProjectRuleFailure
-from house_lint.source import MAX_SOURCE_BYTES
 
 JSCPD_VERSION = "5.4.1"
 TIMEOUT_SECONDS = 120
 REPORT_NAME = "jscpd-report.json"
 PYTHON_FORMAT = "python"
-PYTHON_SUFFIX = ".py"
 # `--version` answers in milliseconds, so a hang there shouldn't wait out the analysis limit.
 VERSION_TIMEOUT_SECONDS = 10
 INSTALL_HINT = (
@@ -75,7 +73,7 @@ class JscpdReport(msgspec.Struct):
 
 @dataclass(frozen=True)
 class Fragment:
-    """One side of a clone pair: a path jscpd was given, and its 1-based span.
+    """One side of a clone pair: a path `find_clones` was given, and its 1-based span.
 
     `end_line` is the span's last line. `end_column` is exclusive, as in house-lint's AST spans.
     """
@@ -105,44 +103,46 @@ class CloneReport:
     analyzed: int
 
 
-def find_clones(paths: Sequence[Path], *, min_tokens: int, min_lines: int) -> CloneReport:
-    """Run jscpd in weak mode on exactly `paths`, and return the clone pairs it reports.
+def find_clones(contents: Mapping[Path, bytes], *, min_tokens: int, min_lines: int) -> CloneReport:
+    """Run jscpd in weak mode on `contents`, Python source by path, and return its clone pairs.
 
-    jscpd picks a file's language from its name's suffix, and silently drops a suffix it doesn't
-    know, so a path without `.py` (a `.py` symlink's target) is a failure before jscpd runs.
+    jscpd reads temporary copies, so the paths only label the result and nothing is read from
+    them. That lets the caller compare text that differs from the file on disk. The copies are
+    named by position, because jscpd picks a file's language from its suffix and silently drops
+    one it doesn't know.
 
-    `paths` should be absolute and resolved: each fragment's `path` is the entry jscpd named, and
-    a name that isn't one of them is a failure. jscpd reports a block of 3+ copies as pairs
-    against one copy only, so grouping them is the caller's job.
+    jscpd reports a block of 3+ copies as pairs against one copy only, so grouping them is the
+    caller's job.
     """
-    misnamed = sorted(str(path) for path in paths if path.suffix != PYTHON_SUFFIX)
-    if misnamed:
-        raise ProjectRuleFailure(
-            f"jscpd can't read {misnamed[0]} as Python, since it has no {PYTHON_SUFFIX} suffix; "
-            "a .py symlink to it does this, so exclude the symlink or rename its target"
-        )
     binary = find_binary()
     check_version(binary)
-    given = {str(path): path for path in paths}
-    with tempfile.TemporaryDirectory(prefix="house-lint-jscpd-") as workdir:
-        output = Path(workdir)
-        config_path = output / "jscpd.json"
+    with tempfile.TemporaryDirectory(prefix="house-lint-jscpd-") as temporary:
+        # Resolved, because jscpd's report names each file by its absolute path.
+        workdir = Path(temporary).resolve()
+        sources = workdir / "sources"
+        sources.mkdir()
+        given: dict[str, Path] = {}
+        for index, (path, content) in enumerate(contents.items()):
+            copy = sources / f"{index:06}.py"
+            copy.write_bytes(content)
+            given[str(copy)] = path
+        config_path = workdir / "jscpd.json"
         config_path.write_text(
             json.dumps(
                 {
                     "path": list(given),
-                    # house-lint's discovery already decided the file set; jscpd mustn't re-filter.
+                    # A .gitignore above the temporary directory mustn't filter the copies.
                     "gitignore": False,
                     # Full names, so each maps back to the path it was given as.
                     "absolute": True,
                     # Comments aren't tokens, so a copy with different comments still matches.
                     "mode": "weak",
-                    # jscpd skips files over 1 MB by default, silently; match house-lint's limit.
-                    "maxSize": str(MAX_SOURCE_BYTES),
+                    # jscpd skips files over 1 MB by default, silently.
+                    "maxSize": str(max(map(len, contents.values()), default=0) + 1),
                     "minTokens": min_tokens,
                     "minLines": min_lines,
                     "reporters": ["json"],
-                    "output": str(output),
+                    "output": str(workdir),
                 }
             ),
             encoding="utf-8",
@@ -150,7 +150,7 @@ def find_clones(paths: Sequence[Path], *, min_tokens: int, min_lines: int) -> Cl
         # `-c` replaces any `.jscpd.json` in the project, and the temporary working directory keeps
         # jscpd from finding one there either.
         try:
-            run_jscpd([binary, "-c", str(config_path)], cwd=output, timeout=TIMEOUT_SECONDS)
+            run_jscpd([binary, "-c", str(config_path)], cwd=workdir, timeout=TIMEOUT_SECONDS)
         except JscpdTimeout as exc:
             raise ProjectRuleFailure(
                 f"{exc} on {len(given)} files; the limit is fixed, so exclude generated or "
@@ -159,7 +159,7 @@ def find_clones(paths: Sequence[Path], *, min_tokens: int, min_lines: int) -> Cl
         except JscpdRunError as exc:
             # The version check passed, so the install is sound: no install hint here.
             raise ProjectRuleFailure(str(exc)) from exc
-        report = output / REPORT_NAME
+        report = workdir / REPORT_NAME
         if not report.is_file():
             raise install_failure(f"jscpd wrote no {REPORT_NAME}")
         raw = report.read_bytes()

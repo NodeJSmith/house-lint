@@ -25,7 +25,7 @@ Acceptance criteria:
 - A copy reached through a `.py` symlink to a non-`.py` target either counts toward its cluster or produces a visible error.
 
 Resolution:
-`jscpd.find_clones` now fails before running jscpd when any given (resolved) path lacks a `.py` suffix, naming the file (ship-time challenge, Finding 5, and the pre-commit review of its fix). This covers every target suffix, including unknown and missing ones, which jscpd drops without counting under any format.
+`jscpd.find_clones` now fails before running jscpd when any given (resolved) path lacks a `.py` suffix, naming the file (ship-time challenge, Finding 5, and the pre-commit review of its fix). This covers every target suffix, including unknown and missing ones, which jscpd drops without counting under any format. Superseded by #96: jscpd now reads temporary copies named `.py`, so the check is gone and such a symlink is compared.
 
 ## KI-002: The jscpd analysis timeout is a fixed 120 seconds
 
@@ -50,7 +50,7 @@ Acceptance criteria:
 
 ## KI-003: jscpd reads the files from disk separately from house-lint's read
 
-Status: open
+Status: resolved — fixed by #96
 Recorded: 2026-11-09 (39)
 Source: ship-challenge
 Reason not fixed now: accepted-limitation
@@ -69,6 +69,9 @@ If it's ever seen, mention in docs/rules.md that an edit during a run can mispla
 
 Acceptance criteria:
 - A non-reproducible HSL104 finding traced to a mid-run edit is explained in the docs.
+
+Resolution:
+jscpd now reads temporary copies written from the bytes house-lint loaded, so both see the same content.
 
 ## KI-004: jscpd's report is read whole into memory
 

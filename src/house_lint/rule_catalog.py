@@ -58,6 +58,10 @@ class ProjectRun(Protocol[OptionsT_contra]):
     ) -> list[ProjectCandidate]: ...
 
 
+def unchanged(text: str) -> str:
+    return text
+
+
 @dataclass(frozen=True)
 class Rule:
     """Fixed metadata for one built-in house rule.
@@ -66,7 +70,9 @@ class Rule:
     which files' results it joins. HSL900 declares none: it always runs, validates pragmas in every
     scanned file, and never brings a language into a scan. HSL901 declares Python, so selecting it
     alone still discovers the Python files whose pragmas it checks.
-    `base_match` pairs the rule's findings across `--base`'s two scans.
+    `base_match` pairs the rule's findings across `--base`'s two scans. `base_compared` turns a
+    file's decoded text into what those findings are compared on, keeping every line and byte column
+    in place, for a rule that ignores part of the source.
     """
 
     id: str
@@ -75,6 +81,7 @@ class Rule:
     enablement: Enablement
     languages: frozenset[Language] = field(kw_only=True)
     base_match: BaseMatcher = field(default=match_by_key, kw_only=True)
+    base_compared: Callable[[str], str] = field(default=unchanged, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -156,6 +163,7 @@ def configurable_project_rule(
     options_type: type[ConfigurableOptionsT],
     *,
     base_match: BaseMatcher = match_by_key,
+    base_compared: Callable[[str], str] = unchanged,
 ) -> ProjectRule[Any]:
     """Build the row for a project rule with options. See `configurable_rule` for why."""
     return ProjectRule(
@@ -167,6 +175,7 @@ def configurable_project_rule(
         lambda raw: msgspec.convert(raw, options_type),
         languages=languages,
         base_match=base_match,
+        base_compared=base_compared,
     )
 
 
@@ -247,6 +256,7 @@ PROJECT_RULES: Mapping[str, ProjectRule[Any]] = rules_by_id(
             frozenset({Language.PYTHON}),
             HSL104Options,
             base_match=duplicate_code.match_new,
+            base_compared=duplicate_code.matched_text,
         ),
     )
 )

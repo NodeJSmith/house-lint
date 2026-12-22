@@ -130,3 +130,25 @@ If another consumer needs HSL102's counts as data, carry the line count on `Find
 
 Acceptance criteria:
 - The HSL102 matcher reads counts without parsing the message.
+
+## KI-007: HSL104's line diff misreads rewrapped copies and string whitespace
+
+Status: open
+Recorded: 2026-12-22
+Source: PR #114 review
+Reason not fixed now: accepted-limitation
+Affected files:
+- src/house_lint/new_code.py
+
+Issue:
+`added_lines` compares lines, ignoring whitespace. (a) An old copy whose code is rewrapped onto different lines counts as changed, so if it wasn't already reported at the base and the PR completes its group, it's reported. (b) An edit that changes only whitespace inside a string literal doesn't count as a change, so a copy completed by such an edit is missed.
+
+Why deferred:
+A token diff would handle both, but it misaligns when code is added directly above an old copy, where short tokens such as `@` and `def` repeat, and falsely reports the old copy. No peer tool found diffs tokens to locate additions. See [the prior-art brief](../../research/2026-12-22-new-duplicate-in-pr/prior-art.md).
+
+Recommended follow-up:
+Revisit if either case shows up on a real PR.
+
+Acceptance criteria:
+- A PR that only rewraps an old, unreported copy while completing its group does not report that copy.
+- A copy completed by a whitespace-only edit inside a string literal is reported.

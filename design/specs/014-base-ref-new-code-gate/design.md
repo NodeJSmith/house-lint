@@ -303,3 +303,13 @@ A plain hash of each occurrence's text changes in both cases, so old occurrences
 
 - 2026-11-10 (PR #92 review): `cli.check` still uses the working tree to find the project root under `--base`, but it now only locates the config there (`resolve_project(..., locate_only=True)`). A working-tree config that fails to parse no longer fails the gate. An unparsable `house-lint.toml` or `.house-lint.toml` still marks its directory as the config location, while an unparsable `pyproject.toml` is skipped like one without a house-lint table. An explicit `--config` missing from the working tree is no longer rejected there: `load_head_config` decides from HEAD. The shadowed-config note is omitted from `--base` output, which resolves KI-004.
 - 2026-11-10 (PR #92 review): extraction no longer uses `read-tree` and `checkout-index`. `new_code.extract` lists the commit with `git ls-tree -r -z --full-tree` and writes each blob's bytes from one `git cat-file --batch` call, recreating symlinks and skipping submodules. A checkout applies attributes, smudge filters, and line-ending and encoding conversions, including from an untracked `.gitattributes`, so the scanned bytes could differ from the commit. Every blob is held in memory at once, which suits the repositories house-lint serves.
+
+### 2026-12-22: HSL104 copies the head commit added no lines to (#95)
+
+D6's table accepted that a pair growing to three copies reports all three. In use that blocked a push over two files the PR never touched, so the row is superseded: an HSL104 occurrence is new only if the head commit added or changed a line inside its span. Untouched occurrences take their own file's base occurrences first, then the rest pair by D6's passes.
+
+- **Not chosen: pairing against base groups under `min_occurrences`.** It misses a lone original that the PR copies twice, since jscpd never lists code without a copy.
+- **A copy made only by deleting lines is old.** The gate is there to stop pasted code, and SonarQube's PR analysis likewise reports only on added and changed lines. A run without `--base` still reports the group.
+- **Both checks ignore imports and comments**, as HSL104's matching does (#96), through the rule's `base_compared`. Otherwise editing either inside an old copy would report it.
+- This supersedes D5's "no per-file diff or read cache": each file holding an HSL104 finding is diffed once.
+- **The line diff was kept over a token diff.** A token diff would ignore rewrapping and see whitespace edits inside strings, but it misaligns when code is added directly above an old copy and would report that old copy. See the [prior-art brief](../../research/2026-12-22-new-duplicate-in-pr/prior-art.md) and [KI-007](known-issues.md).

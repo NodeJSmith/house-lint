@@ -20,12 +20,16 @@ different text."""
 RenameMap: TypeAlias = Mapping[str, str]
 """Root-relative head path to root-relative base path, holding only renamed files."""
 
+AddedInside: TypeAlias = Callable[[Finding], bool]
+"""Whether the head commit added or changed a line inside a head finding's span, ignoring
+whitespace. True for a finding with no location."""
+
 KeyFunction: TypeAlias = Callable[[Finding, SpanText], Hashable]
 """A finding's pairing key, given the span text of the scan it came from."""
 
 
 class BaseMatcher(Protocol):
-    """Return the head findings of one rule that pair with none of its base findings."""
+    """Return the head findings of one rule that the head commit introduced."""
 
     def __call__(
         self,
@@ -35,6 +39,7 @@ class BaseMatcher(Protocol):
         head_text: SpanText,
         base_text: SpanText,
         renames: RenameMap,
+        added_inside: AddedInside,
     ) -> tuple[Finding, ...]: ...
 
 
@@ -87,6 +92,7 @@ def match_by_key(
     head_text: SpanText,
     base_text: SpanText,
     renames: RenameMap,
+    added_inside: AddedInside,
 ) -> tuple[Finding, ...]:
     """The default matcher: equal message and whitespace-free span text, the same file first.
 
@@ -108,6 +114,7 @@ def strip_whitespace(text: str) -> str:
 
 
 __all__ = [
+    "AddedInside",
     "BaseMatcher",
     "KeyFunction",
     "RenameMap",

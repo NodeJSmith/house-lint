@@ -60,6 +60,10 @@ def write_copies(directory: Path, *names: str, head: str = "def handle_{name}") 
     return paths
 
 
+def contents(paths: list[Path]) -> dict[Path, bytes]:
+    return {path: path.read_bytes() for path in paths}
+
+
 @pytest.fixture
 def fake_jscpd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Put a fake jscpd next to a stand-in interpreter; the returned function picks its mode."""
@@ -81,7 +85,7 @@ def test_three_copies_come_back_as_pairs_against_the_first_with_1_based_columns(
 ) -> None:
     a, b, c = write_copies(tmp_path, "a", "b", "c")
 
-    pairs = find_clones([a, b, c], min_tokens=30, min_lines=5).pairs
+    pairs = find_clones(contents([a, b, c]), min_tokens=30, min_lines=5).pairs
 
     # `def handle_a` is 12 bytes, so the match starts at the `(`; the last line is 42 bytes long.
     span = (1, 13, 8, 43)
@@ -94,7 +98,7 @@ def test_three_copies_come_back_as_pairs_against_the_first_with_1_based_columns(
 def test_columns_count_utf8_bytes(tmp_path: Path) -> None:
     paths = write_copies(tmp_path, "a", "b", head="def {name}é")
 
-    [pair] = find_clones(paths, min_tokens=30, min_lines=5).pairs
+    [pair] = find_clones(contents(paths), min_tokens=30, min_lines=5).pairs
 
     assert pair.first.column == len("def aé".encode()) + 1
 
@@ -105,7 +109,10 @@ def test_files_with_no_clones_give_no_pairs(tmp_path: Path) -> None:
     second = tmp_path / "second.py"
     second.write_text("def other():\n    return 2\n")
 
-    assert find_clones([first.resolve(), second.resolve()], min_tokens=30, min_lines=5).pairs == []
+    assert (
+        find_clones(contents([first.resolve(), second.resolve()]), min_tokens=30, min_lines=5).pairs
+        == []
+    )
 
 
 def test_copies_within_one_file_are_found(tmp_path: Path) -> None:
@@ -114,7 +121,7 @@ def test_copies_within_one_file_are_found(tmp_path: Path) -> None:
         f"def first(value, other, third):\n{BLOCK}\n\ndef second(value, other, third):\n{BLOCK}"
     )
 
-    [pair] = find_clones([path.resolve()], min_tokens=30, min_lines=5).pairs
+    [pair] = find_clones(contents([path.resolve()]), min_tokens=30, min_lines=5).pairs
 
     assert (pair.first.path, pair.second.path) == (path.resolve(), path.resolve())
     assert (pair.first.line, pair.second.line) == (1, 11)
@@ -128,27 +135,25 @@ def test_a_block_must_span_more_than_min_lines(tmp_path: Path) -> None:
         path.write_text(lines)
         paths.append(path.resolve())
 
-    assert find_clones(paths, min_tokens=10, min_lines=5).pairs == []
-    assert len(find_clones(paths, min_tokens=10, min_lines=4).pairs) == 1
+    assert find_clones(contents(paths), min_tokens=10, min_lines=5).pairs == []
+    assert len(find_clones(contents(paths), min_tokens=10, min_lines=4).pairs) == 1
 
 
-def test_a_projects_own_jscpd_config_and_gitignore_dont_change_what_is_compared(
-    tmp_path: Path,
+def test_a_projects_own_jscpd_config_doesnt_change_what_is_compared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A user-facing pin, not a guard on one config key: jscpd 5.4.1 compares an explicitly listed
-    # file even when gitignored, so this passes with or without `"gitignore": False`.
     (tmp_path / ".jscpd.json").write_text('{"minTokens": 1000, "exitCode": 1}')
-    (tmp_path / ".gitignore").write_text("*.py\n")
+    monkeypatch.chdir(tmp_path)
     paths = write_copies(tmp_path, "a", "b")
 
-    assert len(find_clones(paths, min_tokens=30, min_lines=5).pairs) == 1
+    assert len(find_clones(contents(paths), min_tokens=30, min_lines=5).pairs) == 1
 
 
 def test_an_analysis_crash_says_why_without_the_install_hint(tmp_path: Path, fake_jscpd) -> None:
     fake_jscpd("fail")
 
     with pytest.raises(ProjectRuleFailure) as raised:
-        find_clones(write_copies(tmp_path, "a", "b"), min_tokens=30, min_lines=5)
+        find_clones(contents(write_copies(tmp_path, "a", "b")), min_tokens=30, min_lines=5)
 
     assert str(raised.value) == "jscpd exited with status 1: Error: path does not exist: /gone.py"
 
@@ -169,7 +174,7 @@ def test_each_failure_is_loud_and_names_the_extra(
     fake_jscpd(mode)
 
     with pytest.raises(ProjectRuleFailure) as raised:
-        find_clones(write_copies(tmp_path, "a", "b"), min_tokens=30, min_lines=5)
+        find_clones(contents(write_copies(tmp_path, "a", "b")), min_tokens=30, min_lines=5)
 
     assert reason in str(raised.value)
     assert EXTRA in str(raised.value)
@@ -182,7 +187,7 @@ def test_a_hung_jscpd_times_out(
     monkeypatch.setattr(jscpd, "TIMEOUT_SECONDS", 1)
 
     with pytest.raises(ProjectRuleFailure) as raised:
-        find_clones(write_copies(tmp_path, "a", "b"), min_tokens=30, min_lines=5)
+        find_clones(contents(write_copies(tmp_path, "a", "b")), min_tokens=30, min_lines=5)
 
     assert str(raised.value).startswith("jscpd did not finish within 1 seconds on 2 files")
     assert "the limit is fixed" in str(raised.value)
@@ -198,7 +203,7 @@ def test_a_missing_jscpd_names_the_extra_and_the_uvx_form(
     monkeypatch.setenv("PATH", str(empty))
 
     with pytest.raises(ProjectRuleFailure, match="jscpd was not found") as raised:
-        find_clones(write_copies(tmp_path, "a", "b"), min_tokens=30, min_lines=5)
+        find_clones(contents(write_copies(tmp_path, "a", "b")), min_tokens=30, min_lines=5)
 
     assert EXTRA in str(raised.value)
     assert "uvx --from 'house-lint[duplicates]' house-lint check" in str(raised.value)
@@ -216,7 +221,7 @@ def test_a_file_over_jscpds_default_size_limit_is_still_compared(tmp_path: Path)
     big.write_text(f"{padding}def handle_big(value, other, third):\n{BLOCK}")
     assert big.stat().st_size > 1_048_576
 
-    report = find_clones([*small, big.resolve()], min_tokens=30, min_lines=5)
+    report = find_clones(contents([*small, big.resolve()]), min_tokens=30, min_lines=5)
 
     assert len(report.pairs) == 1
     assert report.analyzed == 2
@@ -242,7 +247,7 @@ def test_copies_differing_only_in_comments_still_match(tmp_path: Path) -> None:
         path.write_text(f"def handle_{name}(value, other, third):\n{commented}")
         paths.append(path.resolve())
 
-    assert len(find_clones(paths, min_tokens=45, min_lines=5).pairs) == 1
+    assert len(find_clones(contents(paths), min_tokens=45, min_lines=5).pairs) == 1
 
 
 def test_files_under_min_tokens_are_not_counted_as_analyzed(tmp_path: Path) -> None:
@@ -250,7 +255,7 @@ def test_files_under_min_tokens_are_not_counted_as_analyzed(tmp_path: Path) -> N
     tiny = tmp_path / "tiny.py"
     tiny.write_text("value = 1\n")
 
-    report = find_clones([a, b, tiny.resolve()], min_tokens=30, min_lines=5)
+    report = find_clones(contents([a, b, tiny.resolve()]), min_tokens=30, min_lines=5)
 
     assert report.analyzed == 2
 
@@ -262,6 +267,6 @@ def test_a_hung_version_check_times_out_on_its_own_short_limit(
     monkeypatch.setattr(jscpd, "VERSION_TIMEOUT_SECONDS", 1)
 
     with pytest.raises(ProjectRuleFailure, match="did not finish within 1 seconds") as raised:
-        find_clones(write_copies(tmp_path, "a", "b"), min_tokens=30, min_lines=5)
+        find_clones(contents(write_copies(tmp_path, "a", "b")), min_tokens=30, min_lines=5)
 
     assert EXTRA in str(raised.value)
