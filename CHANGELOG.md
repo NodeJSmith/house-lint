@@ -2,6 +2,23 @@
 
 All notable changes to `house-lint` are documented here.
 
+## [0.7.1](https://github.com/NodeJSmith/house-lint/compare/v0.7.0...v0.7.1) (2026-12-22)
+
+### You Can Now Delete
+
+- **`HSL104` pragmas on copied imports.** Remove any `house-lint: ignore[HSL104]` or `ignore-next[HSL104]` that sits on an import or an `if TYPE_CHECKING:` guard holding only imports, and undo any reordering done to break up a match on them. `HSL901` won't point these out, since it never reports pragmas naming `HSL104`. (#114)
+
+### Dependencies
+
+- house-lint now requires `msgspec` 0.23 (`>=0.23,<0.24`). It no longer installs alongside a package that needs 0.22. (#105)
+
+### Bug Fixes
+
+- `check --base` now reports an `HSL104` copy only if a line was added or changed inside it. Previously, adding a third copy also reported the two that were already there. Moved, renamed, and extended copies stay old, and so do ones where only imports, comments, blank lines, or whitespace changed. Rewrapping a copy's code onto different lines counts as a change. (#114)
+- `HSL104` no longer counts imports, or `if TYPE_CHECKING:` guards holding only imports, as duplicated code. A match never starts or ends on an import, but an import in the middle of copied code is still inside the reported range. Expect somewhat fewer findings, and slower runs: about 16s instead of 13s on one large project. (#114)
+- `HSL104` no longer fails on a `.py` symlink to a file without that suffix. (#114)
+- `check --base` now works with git's `core.autocrlf` set. (#114)
+
 ## [0.7.0](https://github.com/NodeJSmith/house-lint/compare/v0.6.0...v0.7.0) (2026-11-15)
 
 ### Features
