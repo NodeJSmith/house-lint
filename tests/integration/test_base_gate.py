@@ -901,8 +901,8 @@ def test_an_include_path_must_exist_at_head_but_not_at_the_merge_base(
     code, result = gate(capsys, repo)
 
     assert code == expected_code
-    assert [err["message"].split(":")[0] for err in result["errors"]] == (
-        ["head run"] if expected_code else []
+    assert [(err["kind"], err["message"].split(":")[0]) for err in result["errors"]] == (
+        [("path", "head run")] if expected_code else []
     )
 
 
