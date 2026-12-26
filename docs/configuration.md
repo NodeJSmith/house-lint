@@ -30,7 +30,7 @@ restrict the scan below what git and the built-in excludes already remove:
 include = ["src", "tests"]
 ```
 
-`include` contains literal root-relative files or directories, not globs. An empty array
+`include` contains literal root-relative files or directories, not globs. Every entry has to exist: a full scan reports each missing one as a `path-error`, still lints the others, and exits 3. Under [`--base`](new-code-gating.md), the entry has to exist in the `HEAD` commit but not at the merge-base, so a branch can add a new directory along with its entry. Git records no empty directories, so under `--base` a directory entry needs at least one committed file. A run given explicit paths doesn't check `include`. An empty array
 (`include = []`) intentionally selects no roots for a full scan, producing a clean empty result
 without the [zero-file diagnostic](#zero-file-diagnostic)'s guidance clause below.
 
@@ -109,7 +109,7 @@ An excluded path costs a string comparison and never touches the filesystem, so 
 
 ## Zero-file diagnostic
 
-When a scan discovers zero files and no errors occurred, `check` exits `0` by default but appends a diagnostic. Pass `--fail-on-empty` to exit `1` instead — useful in CI, where a zero-file scan usually means a typo'd `include` or a rename that orphaned the configured paths, and a silent `0` exit would let that slip past a pipeline gating on the exit code. `--fail-on-empty` is off by default because an empty scan is a normal outcome for interactive/exploratory use — a brand-new project, or a directory that hasn't grown any source files yet.
+When a scan discovers zero files and no errors occurred, `check` exits `0` by default but appends a diagnostic. Pass `--fail-on-empty` to exit `1` instead — useful in CI, where a zero-file scan usually means `include` points at the wrong place, and a silent `0` exit would let that slip past a pipeline gating on the exit code. `--fail-on-empty` is off by default because an empty scan is a normal outcome for interactive/exploratory use — a brand-new project, or a directory that hasn't grown any source files yet.
 
 The text reporter's existing `empty scan: no files selected` summary line grows a guidance clause naming what to check, based on which config format resolved:
 
@@ -120,7 +120,7 @@ The text reporter's existing `empty scan: no files selected` summary line grows 
 
 The JSON reporter carries the same message under a `zero_file_diagnostic` key, present only when the scan found zero files — it has no equivalent in ordinary output. This key is a presentation-layer addition layered on top of the `check` output's `schema_version: 3` contract, not part of it: it can change shape or be removed without a schema version bump, unlike the versioned fields in `to_dict()`'s output.
 
-Apart from that last case, the guidance clause is suppressed in exactly two cases — the base "empty scan" message still appears in both, just without it: `include = []` explicitly configured (an intentional empty scan), and explicit paths given on the command line. A typo'd explicit `include` (e.g. `include = ["tset"]` for a `tests/` directory) is *not* suppressed — a config that names a directory that doesn't exist is the most common real trigger for this diagnostic, and it should not be silently swallowed.
+Apart from that last case, the guidance clause is suppressed in exactly two cases — the base "empty scan" message still appears in both, just without it: `include = []` explicitly configured (an intentional empty scan), and explicit paths given on the command line. An `include` naming a path that doesn't exist never reaches this diagnostic: it is [an error](#default-scan-scope).
 
 ## Caching
 

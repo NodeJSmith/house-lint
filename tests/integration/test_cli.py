@@ -1428,3 +1428,18 @@ def test_negated_exclude_is_a_configuration_error(repository: Path) -> None:
     assert completed.returncode == 2
     assert [error["kind"] for error in result["errors"]] == ["config"]
     assert "negated patterns: !keep.py" in result["errors"][0]["message"]
+
+
+def test_check_missing_include_path_exits_three(repository: Path) -> None:
+    (repository / "pyproject.toml").write_text('[tool.house-lint]\ninclude = [".", "tets"]\n')
+
+    completed = _run(repository, "check", "--root", str(repository))
+
+    assert completed.returncode == 3
+    assert "include path does not exist" in completed.stderr
+
+    as_json = _run(repository, "check", "--root", str(repository), "--format", "json")
+
+    assert as_json.returncode == 3
+    [error] = json.loads(as_json.stdout)["errors"]
+    assert (error["kind"], error["code"]) == ("path", "path-error")

@@ -197,7 +197,7 @@ When several apply, the highest code wins.
 | Error code | Meaning |
 | --- | --- |
 | `config-error` | Invalid CLI arguments, configuration, or root |
-| `path-error` | Invalid explicit path or source path |
+| `path-error` | Invalid explicit path or source path, or a missing `include` path |
 | `traversal-error` | Discovery filesystem failure; the rest of the scan still ran |
 | `git-error` | git failed inside a repository, or `--base` couldn't resolve its commits; nothing was scanned |
 | `budget-error` | A discovery or candidate-count safety limit was exceeded |

@@ -208,6 +208,7 @@ class _FileSelector:
     errors: list[LintError]
     languages: frozenset[Language]
     use_git: bool = True
+    require_include: bool = True
     selected: dict[Path, Path] = field(default_factory=lambda: dict[Path, Path]())
     limit_reached: bool = False
     excluded_dirs: dict[str, bool] = field(default_factory=lambda: dict[str, bool]())
@@ -267,6 +268,9 @@ class _FileSelector:
                 raise DiscoveryError(
                     self._error(path, "path", "stat", f"path does not exist: {path}")
                 )
+            if self.require_include:
+                message = f"include path does not exist: {path}"
+                self.errors.append(self._error(path, "path", "stat", message))
             return
         try:
             resolved = path.resolve()
@@ -481,10 +485,14 @@ def discover_files(
     explicit: tuple[Path, ...] = (),
     excludes: tuple[str, ...] = (),
     use_git: bool = True,
+    require_include: bool = True,
 ) -> DiscoveryResult:
     """Discover files in `languages`, or raise for strict explicit path and git failures.
 
     Raises `ConfigError` for a negated exclude.
+
+    An `include` path that doesn't exist is reported in the result's errors unless
+    `require_include` is false.
 
     `excludes` is validated here as well as at config load, because `_excluded` is only correct
     when no pattern can be a negation.
@@ -497,6 +505,7 @@ def discover_files(
         [],
         languages,
         use_git=use_git,
+        require_include=require_include,
     )
     selector.select(requested, explicit_paths=bool(explicit))
     return selector.result()

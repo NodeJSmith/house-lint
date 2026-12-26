@@ -214,6 +214,7 @@ def run_scan(
     read_cache: bool,
     cache: CacheLocation,
     debug: bool,
+    require_include: bool = True,
 ) -> ScanResult:
     """Run the complete pipeline, retaining all completed-file results.
 
@@ -228,6 +229,7 @@ def run_scan(
             explicit=paths,
             excludes=config.exclude,
             use_git=use_git,
+            require_include=require_include,
         )
     except DiscoveryError as exc:
         return ScanResult(

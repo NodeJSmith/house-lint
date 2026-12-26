@@ -155,9 +155,9 @@ def test_zero_file_guidance_suppressed_for_explicit_cli_paths(tmp_path: Path) ->
     assert zero_file_guidance(result, include=DEFAULT_INCLUDE, explicit_paths=True) == ""
 
 
-def test_zero_file_guidance_not_suppressed_for_typo_d_nonempty_include(tmp_path: Path) -> None:
-    """A typo'd explicit `include` (non-default, non-empty) is the most common real trigger
-    (FR#8) and must still surface guidance, not just the base message."""
+def test_zero_file_guidance_not_suppressed_for_nonempty_include(tmp_path: Path) -> None:
+    """An explicit `include` (non-default, non-empty) that selected nothing must still surface
+    guidance, not just the base message."""
     result = ScanResult(tmp_path, None, ("HSL001", "HSL900"), 0)
 
     guidance = zero_file_guidance(result, include=("test",), explicit_paths=False)

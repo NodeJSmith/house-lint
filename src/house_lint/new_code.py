@@ -34,6 +34,7 @@ from house_lint.source import LoadFailure, load_file
 GIT_HINT = "--base needs a git repository holding both commits; in CI, fetch full history"
 # The git tree mode of a symlink.
 SYMLINK_MODE = b"120000"
+SUBMODULE_MODE = b"160000"
 # A diff hunk's header, capturing where its head-side lines start and how many there are.
 HUNK_PATTERN = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
@@ -50,7 +51,7 @@ class Commits:
 
 @dataclass(frozen=True)
 class TreeEntry:
-    """One file in a commit: its git mode, blob id, and repository-relative path."""
+    """One entry in a commit's tree: its git mode, object id, and repository-relative path."""
 
     mode: bytes
     object_id: bytes
@@ -111,7 +112,7 @@ def run_gate(
                 head_tree, top, root, config, overrides
             )
 
-            def scan(tree: Tree) -> ScanResult:
+            def scan(tree: Tree, *, require_include: bool) -> ScanResult:
                 # The extraction holds no `.git` and only tracked files, so a plain walk lists
                 # what `git ls-files` would. `config_path` only labels the result, replaced below.
                 return run_scan(
@@ -123,10 +124,12 @@ def run_gate(
                     read_cache=read_cache,
                     cache=CacheLocation.for_project(root, cache_dir),
                     debug=debug,
+                    require_include=require_include,
                 )
 
-            head_result = scan(head_tree)
-            base_result = scan(base_tree)
+            head_result = scan(head_tree, require_include=True)
+            # The head's config applies to both, and it may include a path this branch added.
+            base_result = scan(base_tree, require_include=False)
             new = new_findings(
                 head_result.findings,
                 base_result.findings,
@@ -235,13 +238,18 @@ def extract(top: Path, commit: str, directory: Path, root_relative: Path) -> Tre
 
     The blobs are read from the object store rather than checked out, so no attribute, filter,
     line-ending, or encoding conversion can make the scan differ from the commit. Symlinks are
-    recreated and submodules skipped. The root is created when the commit has nothing there, so it
+    recreated, and each submodule is an empty directory, its files unread. The root is created when the commit has nothing there, so it
     scans as empty.
     """
     entries = tree_entries(top, commit)
-    contents = read_blobs(top, {entry.object_id for entry in entries})
+    contents = read_blobs(
+        top, {entry.object_id for entry in entries if entry.mode != SUBMODULE_MODE}
+    )
     for entry in entries:
         target = directory / entry.path
+        if entry.mode == SUBMODULE_MODE:
+            target.mkdir(parents=True, exist_ok=True)
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if entry.mode == SYMLINK_MODE:
             target.symlink_to(os.fsdecode(bytes(contents[entry.object_id])))
@@ -253,16 +261,15 @@ def extract(top: Path, commit: str, directory: Path, root_relative: Path) -> Tre
 
 
 def tree_entries(top: Path, commit: str) -> list[TreeEntry]:
-    """Each file at `commit`. A submodule is listed as a `commit` entry, not a blob, and skipped."""
+    """Each file and submodule at `commit`."""
     listing = run_git(top, ("ls-tree", "-r", "-z", "--full-tree", commit), hint=GIT_HINT).stdout
     entries: list[TreeEntry] = []
     for entry in listing.split(b"\0"):
         if not entry:
             continue
         info, _, path = entry.partition(b"\t")
-        mode, kind, object_id = info.split(b" ")
-        if kind == b"blob":
-            entries.append(TreeEntry(mode, object_id, os.fsdecode(path)))
+        mode, _, object_id = info.split(b" ")
+        entries.append(TreeEntry(mode, object_id, os.fsdecode(path)))
     return entries
 
 
