@@ -883,3 +883,39 @@ def test_a_line_finding_on_a_non_ascii_line_keys_on_its_whole_line(
 
     assert code == 1
     assert [(f["path"], f["line"]) for f in result["findings"]] == [("a.py", 2)]
+
+
+@pytest.mark.parametrize(
+    ("include", "expected_code"), [('["src", "added"]', 0), ('["src", "tets"]', 3)]
+)
+def test_an_include_path_must_exist_at_head_but_not_at_the_merge_base(
+    repo: Path, capsys: pytest.CaptureFixture[str], include: str, expected_code: int
+) -> None:
+    commit(repo, {"src/a.py": "x = 1\n"})
+    branch(repo)
+    commit(
+        repo,
+        {"house-lint.toml": f"[house-lint]\ninclude = {include}\n", "added/b.py": "y = 1\n"},
+    )
+
+    code, result = gate(capsys, repo)
+
+    assert code == expected_code
+    assert [err["message"].split(":")[0] for err in result["errors"]] == (
+        ["head run"] if expected_code else []
+    )
+
+
+def test_a_submodule_named_in_include_exists_at_head(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo, {"house-lint.toml": '[house-lint]\ninclude = ["vendor"]\n'})
+    branch(repo)
+    gitlink = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{gitlink},vendor")
+    git(repo, "commit", "-q", "-m", "add submodule")
+
+    code, result = gate(capsys, repo)
+
+    assert result["errors"] == []
+    assert code == 0

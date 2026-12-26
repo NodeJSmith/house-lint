@@ -1091,3 +1091,22 @@ def test_empty_git_directory_below_a_repository_lists_through_that_repository(re
     (repo / "sub" / ".git").mkdir()
 
     assert reported(discover_files(repo / "sub", PYTHON_ONLY)) == (shown,)
+
+
+def test_a_missing_include_path_is_an_error_and_keeps_the_others(tmp_path: Path) -> None:
+    kept = tmp_path / "src" / "kept.py"
+    kept.parent.mkdir()
+    kept.write_text(PY_CONTENT)
+
+    result = discover_files(tmp_path, PYTHON_ONLY, include=("src", "tets"))
+
+    assert reported(result) == (kept,)
+    [err] = result.errors
+    assert (err.kind, err.operation, err.path) == ("path", "stat", "tets")
+    assert err.message == f"include path does not exist: {tmp_path / 'tets'}"
+
+
+def test_a_missing_include_path_can_be_allowed(tmp_path: Path) -> None:
+    result = discover_files(tmp_path, PYTHON_ONLY, include=("tets",), require_include=False)
+
+    assert result.errors == ()

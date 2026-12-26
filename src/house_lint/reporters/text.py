@@ -47,8 +47,8 @@ def zero_file_guidance(
     `include = []` explicitly configured, or explicit CLI paths given — in which case the caller
     still shows the base "empty scan" message on its own, just without this guidance.
     `DEFAULT_INCLUDE` is never empty, so a bare `not include` check only ever fires for an
-    explicit `include = []`; a typo'd non-empty explicit `include` (FR#8's most common real
-    trigger) is untouched by this check and still gets guidance.
+    explicit `include = []`; a non-empty `include` whose paths hold no matching files still gets
+    guidance.
 
     With no language to discover, that is the reason whatever `include` says. The suppressed cases
     are about an empty scan being intended, not its cause, so this check comes first.

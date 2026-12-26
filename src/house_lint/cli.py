@@ -153,8 +153,8 @@ def check(
     """Scan configured roots or explicit paths.
 
     `fail_on_empty` makes a zero-file scan exit 1 instead of 0 — for CI pipelines that gate on
-    the exit code and would otherwise see a zero-file scan (e.g. a typo'd `include`, or a rename
-    that orphaned the configured paths) pass silently. Off by default: an empty scan is a normal,
+    the exit code and would otherwise see a zero-file scan (e.g. an `include` naming the wrong
+    directory) pass silently. Off by default: an empty scan is a normal,
     non-error outcome for interactive/exploratory use (a brand-new project, a directory that
     hasn't grown any source files yet).
 
