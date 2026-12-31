@@ -76,7 +76,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cyclopts", specifier = ">=3.0" },
-    { name = "jscpd", marker = "extra == 'duplicates'", specifier = "==5.4.4" },
+    { name = "jscpd", marker = "extra == 'duplicates'", specifier = "==5.5.0" },
     { name = "msgspec", specifier = ">=0.23,<0.24" },
     { name = "pathspec", specifier = ">=1.0,<2" },
 ]
@@ -84,7 +84,7 @@ provides-extras = ["duplicates"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "jscpd", specifier = "==5.4.4" },
+    { name = "jscpd", specifier = "==5.5.0" },
     { name = "pyright", specifier = ">=1.1" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -102,17 +102,17 @@ wheels = [
 
 [[package]]
 name = "jscpd"
-version = "5.4.4"
+version = "5.5.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/18/8b912b90dd77bb160d46d7c98b90795b24a3afaa231baf564f205446d49f/jscpd-5.4.4-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:77907f4869f63d910be16c1ed4733bab4d735a110ea675f7cd476b44035451c3", size = 19105772, upload-time = "2026-12-17T17:14:59.977Z" },
-    { url = "https://files.pythonhosted.org/packages/85/63/b39b98a11880a2317b253fc13c5d09d825e893b5e14d854a0b3c97aa2c88/jscpd-5.4.4-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d5f1ca45e3441065f07e945b1fb19f12c561faa14de9bebbd329ee066b64b2e9", size = 18363931, upload-time = "2026-12-17T17:15:02.581Z" },
-    { url = "https://files.pythonhosted.org/packages/82/ce/32861b048e797314f0a5ea92350101d55e1b25ac9e1dd11277a72d4212b4/jscpd-5.4.4-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_2_aarch64.whl", hash = "sha256:35ac572b4cb8f1c942145dfe4537aeb013361f3e48e613b225c7a967df8ffd5b", size = 20904006, upload-time = "2026-12-17T17:15:05.183Z" },
-    { url = "https://files.pythonhosted.org/packages/a4/59/84fc1f57a56a7dee53a60660510e578a9e4a121d1a5c243a546cd8b0d29f/jscpd-5.4.4-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_2_x86_64.whl", hash = "sha256:ba6a110fa06e2cc885368cf33f317f1e8bf7244b05b4d027f9079714745006cf", size = 22924485, upload-time = "2026-12-17T17:15:08.284Z" },
-    { url = "https://files.pythonhosted.org/packages/41/d3/499f6de5993da743301157ac9a197dd16a2ec033ae29aa7f885e8b0d6e21/jscpd-5.4.4-py3-none-manylinux_2_34_aarch64.whl", hash = "sha256:bebbbc2e3b487293024955dc209a90276ab7ebc5d96bc3f3a0c4208a538e51ac", size = 21065986, upload-time = "2026-12-17T17:15:11.362Z" },
-    { url = "https://files.pythonhosted.org/packages/76/19/2bfa5a3b0ac5069e3ff91e9a299058ea3d1128eb06c7e8c290aa7bfd2660/jscpd-5.4.4-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:973e44535baa011e4bccf448e50373cceb8ea48af4f810c0470790d2dc2463ad", size = 22320049, upload-time = "2026-12-17T17:15:14.371Z" },
-    { url = "https://files.pythonhosted.org/packages/88/9a/115f0689c64c79149961c7008be7c203ed50fcf51cded5d8068828cb896b/jscpd-5.4.4-py3-none-win_amd64.whl", hash = "sha256:37e70cd7ffa1d0bdd2b06bebe53363261e52e5670fffad4b4ad1c5f214c20084", size = 18599610, upload-time = "2026-12-17T17:15:17.325Z" },
-    { url = "https://files.pythonhosted.org/packages/a1/16/3a1202a392017af73b7ff9263d6472d924943efd99aae0b8cb5c33b6cf99/jscpd-5.4.4-py3-none-win_arm64.whl", hash = "sha256:74342c262fccae0bb4f4bba076f92a3a50936190470382b098609bc8e980b935", size = 17666389, upload-time = "2026-12-17T17:15:20.361Z" },
+    { url = "https://files.pythonhosted.org/packages/96/21/d7d5d8445cc56645b70f3dc3288e02adeea6937c201960e23560a489847e/jscpd-5.5.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:83d5c88b0cb3b1f01ec3ad9b87a6a86032071aab10c0a1e6e800659b103781b0", size = 19128276, upload-time = "2026-12-28T09:50:12.705Z" },
+    { url = "https://files.pythonhosted.org/packages/05/e9/aa395f1b98c1642ab1f4a847f064d96590f37e0a753251419f4de2fc093f/jscpd-5.5.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e912d95c0b8de9a3280b5eb97f1d991e4709088b7e1f36a2020df2a1ea4da04b", size = 18324483, upload-time = "2026-12-28T09:50:14.955Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/95/209291f71bfd36f6400bce88463ebd9f69ef494d8368dbd5fb7c66905225/jscpd-5.5.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_2_aarch64.whl", hash = "sha256:6d22f171a62d8a96f1939aa681761f950628cc1eab8f9ea9884c4150e07cc516", size = 20916156, upload-time = "2026-12-28T09:50:17.595Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/81/d868b7384c2a15346d278a53a402fa573deff1408c7aafa820cee38c56af/jscpd-5.5.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_2_x86_64.whl", hash = "sha256:64fba056347d8d56d1a9272d786bd4ba52ef127f245fa82af3a4a06cd93592f1", size = 22955190, upload-time = "2026-12-28T09:50:20.456Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/37/3692ff0ae9ce8f5af2c4d11c33a376225cbbf75e31c586cc9591c4fab76c/jscpd-5.5.0-py3-none-manylinux_2_34_aarch64.whl", hash = "sha256:dc0191f909fa744683466efa6084378256deb652ea4cdcf4928ee468f791a300", size = 21073122, upload-time = "2026-12-28T09:50:22.695Z" },
+    { url = "https://files.pythonhosted.org/packages/df/77/538edd8f7f11bfd4f60166b5d56843970de3268ac6f783269261b5796f47/jscpd-5.5.0-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:a87d040c302dc5a29f9f7624e116e28236b90a966dbd63bbbdb5ff4d0cf932f3", size = 22340478, upload-time = "2026-12-28T09:50:24.805Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/1d/226945a55f5d9187ee3b196830040600ecb57754f71d273feaf0ba5e75e5/jscpd-5.5.0-py3-none-win_amd64.whl", hash = "sha256:0f201af23e2db7be3e49cd21503332989da536859abac5bd90bf9306e13c0f3d", size = 18598545, upload-time = "2026-12-28T09:50:27.344Z" },
+    { url = "https://files.pythonhosted.org/packages/36/ec/5874915001db625f37585edcc1a9747e373f54ff07276f16c559dac1de65/jscpd-5.5.0-py3-none-win_arm64.whl", hash = "sha256:b0e3524066e03d54d06a743bd98990412f85dd739800d8abdcf71a3773946667", size = 17692470, upload-time = "2026-12-28T09:50:29.784Z" },
 ]
 
 [[package]]

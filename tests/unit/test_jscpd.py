@@ -1,4 +1,4 @@
-"""The jscpd adapter: real jscpd 5.4.4 for its output, a fake binary for each failure."""
+"""The jscpd adapter: real jscpd 5.5.0 for its output, a fake binary for each failure."""
 
 import sys
 import tomllib
@@ -27,7 +27,7 @@ mode = os.environ["FAKE_JSCPD"]
 if sys.argv[1:] == ["--version"]:
     if mode == "hang-version":
         time.sleep(30)
-    print("jscpd 5.3.0" if mode == "old" else "jscpd 5.4.4")
+    print("jscpd 5.3.0" if mode == "old" else "jscpd 5.5.0")
     sys.exit(0)
 config = json.loads(pathlib.Path(sys.argv[2]).read_text())
 report = pathlib.Path(config["output"]) / "jscpd-report.json"
@@ -161,7 +161,7 @@ def test_an_analysis_crash_says_why_without_the_install_hint(tmp_path: Path, fak
 @pytest.mark.parametrize(
     ("mode", "reason"),
     [
-        ("old", "jscpd 5.4.4 is required, found 5.3.0"),
+        ("old", "jscpd 5.5.0 is required, found 5.3.0"),
         ("garbage", "jscpd's report could not be read"),
         ("wrong-shape", "jscpd's report could not be read"),
         ("stranger", "jscpd reported a file it was not given: /elsewhere/x.py"),
