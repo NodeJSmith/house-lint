@@ -5,6 +5,11 @@ All notable changes to `house-lint` are documented here.
 ## [0.7.2](https://github.com/NodeJSmith/house-lint/compare/v0.7.1...v0.7.2) (2026-12-31)
 
 
+### Upgrade Steps
+
+- **Move your jscpd to 5.5.0 if you install it yourself** (for example in a pre-commit `additional_dependencies` list). `HSL104` refuses any other version. Projects that use the `house-lint[duplicates]` extra get it automatically. Expect a few new `HSL104` findings: copies of exactly `min_lines` lines are now reported. (#115)
+
+
 ### Bug Fixes
 
 * **deps:** update dependency jscpd to v5.4.2 ([#90](https://github.com/NodeJSmith/house-lint/issues/90)) ([53ada05](https://github.com/NodeJSmith/house-lint/commit/53ada05f8bf45defae3f0b549bb6978bbe014f76))
