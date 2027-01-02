@@ -2,6 +2,21 @@
 
 All notable changes to `house-lint` are documented here.
 
+## [0.7.2](https://github.com/NodeJSmith/house-lint/compare/v0.7.1...v0.7.2) (2026-12-31)
+
+
+### Upgrade Steps
+
+- **Move your jscpd to 5.5.0 if you install it yourself** (for example in a pre-commit `additional_dependencies` list). `HSL104` refuses any other version. Projects that use the `house-lint[duplicates]` extra get it automatically. Expect a few new `HSL104` findings: copies of exactly `min_lines` lines are now reported. (#115)
+
+
+### Bug Fixes
+
+* **deps:** update dependency jscpd to v5.4.2 ([#90](https://github.com/NodeJSmith/house-lint/issues/90)) ([53ada05](https://github.com/NodeJSmith/house-lint/commit/53ada05f8bf45defae3f0b549bb6978bbe014f76))
+* **deps:** update dependency jscpd to v5.5.0 ([#123](https://github.com/NodeJSmith/house-lint/issues/123)) ([048d16d](https://github.com/NodeJSmith/house-lint/commit/048d16d2128fb23990ee727e57f8f6763a6a1698))
+* **discovery:** fail on an include path that does not exist ([#121](https://github.com/NodeJSmith/house-lint/issues/121)) ([244c71c](https://github.com/NodeJSmith/house-lint/commit/244c71c3302fca94fb3956d4a733641d7d760b4d))
+* emit valid Unicode in JSON output for undecodable file names ([#118](https://github.com/NodeJSmith/house-lint/issues/118)) ([c3bed51](https://github.com/NodeJSmith/house-lint/commit/c3bed51bc25766489ebe03fa03160511ac9492e0))
+
 ## [0.7.1](https://github.com/NodeJSmith/house-lint/compare/v0.7.0...v0.7.1) (2026-12-22)
 
 ### You Can Now Delete
